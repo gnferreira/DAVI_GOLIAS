@@ -1,0 +1,3136 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Davi vs Golias - Jogo de Física</title>
+    <!-- Tailwind CSS para UI limpa e responsiva -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Matter.js para física 2D realista estilo Angry Birds -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+    <!-- Fontes Cartoon legíveis -->
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            height: 100dvh;
+            overflow: hidden;
+            background-color: #1e293b;
+            font-family: 'Nunito', sans-serif;
+            touch-action: none;
+        }
+        #gameWrapper {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #1e293b;
+        }
+        .font-cartoon {
+            font-family: 'Fredoka One', cursive, sans-serif;
+            letter-spacing: 0.03em;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+        .btn-game {
+            touch-action: manipulation;
+            cursor: pointer;
+            transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.15s;
+            box-shadow: 0 5px 0 rgba(0,0,0,0.35), 0 8px 15px rgba(0,0,0,0.25);
+        }
+        .btn-game:active {
+            transform: translateY(4px) scale(0.96);
+            box-shadow: 0 1px 0 rgba(0,0,0,0.35), 0 3px 6px rgba(0,0,0,0.2);
+        }
+        .text-stroke {
+            -webkit-text-stroke: 2px #3b2314;
+            paint-order: stroke fill;
+            text-shadow: 0 4px 0 rgba(0,0,0,0.35);
+        }
+        .text-stroke-sm {
+            -webkit-text-stroke: 1.2px #3b2314;
+            paint-order: stroke fill;
+        }
+        @keyframes pulseSlow {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+        .animate-pulse-slow {
+            animation: pulseSlow 2.4s infinite ease-in-out;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Contêiner Principal Adaptável (suporta Tela Cheia e Rotação Paisagem no Mobile) -->
+    <div id="gameWrapper">
+
+    <!-- Canvas Principal do Jogo -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- HUD Superior durante o Jogo -->
+    <div id="hudOverlay" class="hidden absolute top-0 left-0 w-full p-2 sm:p-4 flex justify-between items-start pointer-events-none z-10">
+        <!-- Placar e Estrelas em Tempo Real -->
+        <div class="flex flex-col gap-1.5 pointer-events-auto">
+            <div class="bg-amber-950/80 backdrop-blur-sm border-2 border-amber-400/70 rounded-2xl px-3.5 py-1.5 flex items-center gap-3 shadow-lg">
+                <div>
+                    <div class="text-[10px] sm:text-xs uppercase font-black text-amber-300 leading-none">Pontos</div>
+                    <div id="hudScore" class="font-cartoon text-lg sm:text-2xl text-white leading-tight">0</div>
+                </div>
+                <div class="h-7 w-[2px] bg-amber-500/30"></div>
+                <div>
+                    <div class="text-[10px] sm:text-xs uppercase font-black text-amber-300 leading-none">Fase</div>
+                    <div id="hudLevel" class="font-cartoon text-lg sm:text-2xl text-amber-200 leading-tight">1 / 5</div>
+                </div>
+            </div>
+
+            <!-- Indicador de Poder da Pedra Atual -->
+            <div id="hudAbilityBadge" class="bg-sky-950/85 backdrop-blur-sm border-2 border-sky-400/70 rounded-xl px-3 py-1 flex items-center gap-2 shadow-md max-w-[230px] sm:max-w-xs">
+                <span id="hudStoneIcon" class="text-base sm:text-lg">🪨</span>
+                <div class="leading-tight">
+                    <div id="hudStoneName" class="text-xs sm:text-sm font-black text-white">Pedra Comum</div>
+                    <div id="hudStoneDesc" class="text-[10px] sm:text-xs font-bold text-sky-200">Tiro direto e preciso</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Botões Rápidos de Controle -->
+        <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+            <button id="btnMenu" title="Fases" class="btn-game bg-amber-500 hover:bg-amber-400 text-amber-950 border-2 border-amber-200 rounded-2xl p-2 sm:p-2.5 flex items-center justify-center">
+                <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
+                </svg>
+            </button>
+            <button id="btnRestart" title="Reiniciar Fase" class="btn-game bg-emerald-500 hover:bg-emerald-400 text-white border-2 border-emerald-200 rounded-2xl p-2 sm:p-2.5 flex items-center justify-center">
+                <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h5M20 20v-5h-5M5.64 18.36A9 9 0 1 0 6.34 5.64L4 8"/>
+                </svg>
+            </button>
+            <button id="btnMusic" title="Trilha Sonora" class="btn-game bg-amber-600 hover:bg-amber-500 text-white border-2 border-amber-200 rounded-2xl p-2 sm:p-2.5 flex items-center justify-center relative">
+                <svg id="iconMusicOn" class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm12-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"/>
+                </svg>
+                <svg id="iconMusicOff" class="hidden w-5 h-5 sm:w-6 sm:h-6 text-rose-200" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM3 3l18 18"/>
+                </svg>
+            </button>
+            <button id="btnSound" title="Efeitos Sonoros" class="btn-game bg-sky-500 hover:bg-sky-400 text-white border-2 border-sky-200 rounded-2xl p-2 sm:p-2.5 flex items-center justify-center">
+                <svg id="iconSoundOn" class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zm4.54 3.46a5 5 0 0 1 0 7.07m2.83-9.9a9 9 0 0 1 0 12.73"/>
+                </svg>
+                <svg id="iconSoundOff" class="hidden w-5 h-5 sm:w-6 sm:h-6 text-rose-200" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zm11 4l-6 6m0-6l6 6"/>
+                </svg>
+            </button>
+            <button id="btnFullscreen" title="Tela Cheia" class="btn-game bg-purple-600 hover:bg-purple-500 text-white border-2 border-purple-200 rounded-2xl p-2 sm:p-2.5 flex items-center justify-center">
+                <svg id="iconFsEnter" class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4"/>
+                </svg>
+                <svg id="iconFsExit" class="hidden w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M8 4v4H4M16 4v4h4M8 20v-4H4M16 20v-4h4"/>
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- Dica rápida flutuante no canto inferior (mobile friendly) -->
+    <div id="touchHintBanner" class="hidden absolute bottom-2 left-1/2 -translate-x-1/2 bg-black/65 text-amber-200 text-xs sm:text-sm font-bold px-4 py-1.5 rounded-full pointer-events-none z-10 whitespace-nowrap border border-amber-400/40">
+        👆 Arraste para mirar • Toque na tela no ar para ativar poder!
+    </div>
+
+    <!-- Aviso informativo para navegadores mobile (ex: iOS Safari) -->
+    <div id="fsToast" class="hidden fixed bottom-12 left-1/2 -translate-x-1/2 bg-slate-900/95 text-amber-200 text-xs sm:text-sm font-bold px-4 py-2.5 rounded-2xl border-2 border-purple-400/70 shadow-2xl z-50 text-center max-w-[90vw] pointer-events-none">
+    </div>
+
+    <!-- TELA INICIAL & SELEÇÃO DE FASES -->
+    <div id="startScreen" class="absolute inset-0 bg-gradient-to-b from-sky-900/75 via-amber-950/65 to-stone-950/85 backdrop-blur-[3px] flex flex-col items-center justify-center p-4 z-20 overflow-y-auto">
+        <!-- Botão Tela Cheia na Tela Inicial -->
+        <button id="btnStartFullscreen" title="Tela Cheia" class="btn-game fixed top-3 right-3 sm:top-4 sm:right-4 bg-purple-600 hover:bg-purple-500 text-white border-2 border-purple-200 rounded-2xl px-3 py-2 flex items-center gap-1.5 z-30">
+            <svg id="iconStartFsEnter" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4"/>
+            </svg>
+            <svg id="iconStartFsExit" class="hidden w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8 4v4H4M16 4v4h4M8 20v-4H4M16 20v-4h4"/>
+            </svg>
+            <span id="labelStartFs" class="text-xs sm:text-sm font-black">Tela Cheia</span>
+        </button>
+
+        <div class="max-w-xl w-full flex flex-col items-center text-center my-auto">
+            <!-- Placa Título estilo Cartoon -->
+            <div class="bg-gradient-to-b from-amber-300 via-amber-400 to-amber-600 border-4 border-amber-950 rounded-3xl px-6 py-3 sm:px-10 sm:py-4 shadow-2xl mb-3 animate-pulse-slow">
+                <div class="text-xs sm:text-sm font-black uppercase tracking-widest text-amber-950">Vale de Elá</div>
+                <h1 class="font-cartoon text-3xl sm:text-5xl text-white text-stroke tracking-wide">
+                    DAVI VS GOLIAS
+                </h1>
+            </div>
+
+            <p class="text-amber-100 text-xs sm:text-base font-bold max-w-md mb-4 drop-shadow">
+                Puxe o estilingue, mire nas fortalezas dos Filisteus e derrube o gigante Golias!
+            </p>
+
+            <!-- Grade de Fases -->
+            <div class="bg-amber-950/80 border-2 border-amber-500/60 rounded-3xl p-3 sm:p-5 w-full shadow-2xl mb-4">
+                <div class="font-cartoon text-amber-300 text-base sm:text-lg mb-3">ESCOLHA A FASE</div>
+                <div id="levelGrid" class="grid grid-cols-5 gap-2 sm:gap-3">
+                    <!-- Preenchido via JS -->
+                </div>
+            </div>
+
+            <!-- Legenda Rápida das Pedras -->
+            <div class="grid grid-cols-5 gap-1.5 sm:gap-2 w-full bg-black/45 border border-white/15 rounded-2xl p-2 sm:p-3 mb-4 text-white">
+                <div class="flex flex-col items-center">
+                    <span class="text-lg sm:text-2xl">🪨</span>
+                    <span class="text-[10px] sm:text-xs font-extrabold text-stone-200">Comum</span>
+                </div>
+                <div class="flex flex-col items-center">
+                    <span class="text-lg sm:text-2xl">☄️</span>
+                    <span class="text-[10px] sm:text-xs font-extrabold text-sky-300">Tripla</span>
+                </div>
+                <div class="flex flex-col items-center">
+                    <span class="text-lg sm:text-2xl">🗿</span>
+                    <span class="text-[10px] sm:text-xs font-extrabold text-amber-300">Pesada</span>
+                </div>
+                <div class="flex flex-col items-center">
+                    <span class="text-lg sm:text-2xl">🔥</span>
+                    <span class="text-[10px] sm:text-xs font-extrabold text-orange-400">Fogo</span>
+                </div>
+                <div class="flex flex-col items-center">
+                    <span class="text-lg sm:text-2xl">⚡</span>
+                    <span class="text-[10px] sm:text-xs font-extrabold text-cyan-300">Perfurante</span>
+                </div>
+            </div>
+
+            <button id="btnPlayCurrent" class="btn-game bg-gradient-to-b from-emerald-400 to-emerald-600 hover:from-emerald-300 hover:to-emerald-500 text-white font-cartoon text-xl sm:text-2xl px-10 py-3.5 rounded-full border-4 border-emerald-950">
+                JOGAR AGORA ▶
+            </button>
+        </div>
+    </div>
+
+    <!-- MODAL DE FIM DE FASE (VITÓRIA / DERROTA) -->
+    <div id="endModal" class="hidden absolute inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 z-30">
+        <div class="bg-gradient-to-b from-amber-100 to-amber-200 border-4 border-amber-900 rounded-3xl max-w-md w-full p-6 text-center shadow-2xl">
+            <div id="endBadge" class="inline-block bg-amber-500 text-amber-950 font-black text-xs uppercase px-3 py-1 rounded-full mb-1">
+                Fase Concluída
+            </div>
+            <h2 id="endTitle" class="font-cartoon text-3xl sm:text-4xl text-amber-950 mb-2">VITÓRIA!</h2>
+
+            <!-- Estrelas -->
+            <div id="endStars" class="flex justify-center gap-3 my-3 text-4xl sm:text-5xl">
+                <span>⭐</span><span>⭐</span><span>⭐</span>
+            </div>
+
+            <div class="bg-amber-950/10 rounded-2xl p-3 mb-5 border border-amber-900/20">
+                <div class="text-xs font-black uppercase text-amber-800">Pontuação Final</div>
+                <div id="endScore" class="font-cartoon text-3xl text-amber-950">0</div>
+                <div id="endBonusText" class="text-xs font-bold text-emerald-700 mt-0.5"></div>
+            </div>
+
+            <div class="flex flex-wrap justify-center gap-3">
+                <button id="btnEndMenu" class="btn-game bg-amber-500 hover:bg-amber-400 text-amber-950 font-cartoon text-base sm:text-lg px-5 py-3 rounded-2xl border-2 border-amber-900">
+                    Fases
+                </button>
+                <button id="btnEndRetry" class="btn-game bg-sky-500 hover:bg-sky-400 text-white font-cartoon text-base sm:text-lg px-5 py-3 rounded-2xl border-2 border-sky-900">
+                    Repetir
+                </button>
+                <button id="btnEndNext" class="btn-game bg-emerald-500 hover:bg-emerald-400 text-white font-cartoon text-base sm:text-lg px-6 py-3 rounded-2xl border-2 border-emerald-950">
+                    Próxima ▶
+                </button>
+            </div>
+        </div>
+    </div>
+
+    </div><!-- Fim #gameWrapper -->
+
+    <script>
+    /**
+     * ============================================================================
+     * DAVI VS GOLIAS - JOGO DE FÍSICA 2D ESTILO ANGRY BIRDS (HD CARTOON EDITION)
+     * - Sprites vetoriais em alta definição com cache offscreen (60 FPS no mobile)
+     * - Cenário multi-camadas do Vale de Elá com nuvens e partículas atmosféricas
+     * - Trilha sonora suave e temática por fase + efeitos sonoros via Web Audio API
+     * - Física Matter.js com câmera dinâmica e modo tela cheia adaptado para mobile
+     * ============================================================================
+     */
+
+    const { Engine, World, Bodies, Body, Events, Composite } = Matter;
+
+    // ------------------------------------------------------------------------
+    // 1. SISTEMA DE ÁUDIO (TRILHA SONORA POR FASE + EFEITOS SINTETIZADOS)
+    // ------------------------------------------------------------------------
+    let audioCtx = null;
+    let soundEnabled = true;
+    let musicEnabled = true;
+    let musicGainNode = null;
+    let musicInterval = null;
+    let musicStep = 0;
+    let currentMusicTheme = 'menu'; // 'menu' ou 0..4 (índices das fases)
+
+    function ensureAudio() {
+        if (!audioCtx) {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            if (AudioContext) {
+                audioCtx = new AudioContext();
+                musicGainNode = audioCtx.createGain();
+                musicGainNode.gain.value = musicEnabled ? 0.13 : 0.0001;
+                musicGainNode.connect(audioCtx.destination);
+            }
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+            audioCtx.resume().catch(() => {});
+        }
+        startMusicLoop();
+    }
+
+    // Temas musicais suaves (Frequências em Hz - harpa antiga, flauta pastoral e pulso leve)
+    const MUSIC_THEMES = {
+        // Menu: Harpa pastoral calma no Vale de Elá (Ré Dórico / Fá Maior)
+        menu: {
+            tempoMs: 360,
+            harp: [293.66, 349.23, 440.00, 523.25, 440.00, 349.23, 329.63, 392.00,
+                   293.66, 349.23, 440.00, 587.33, 523.25, 440.00, 392.00, 329.63],
+            bass: [146.83, 0, 0, 0, 174.61, 0, 0, 0,
+                   146.83, 0, 0, 0, 130.81, 0, 164.81, 0],
+            flute: [0, 0, 587.33, 0, 523.25, 0, 440.00, 0,
+                    0, 0, 659.25, 0, 587.33, 0, 0, 0]
+        },
+        // Fase 1: Amanhecer no Vale de Elá (Leve, esperançoso e ensolarado)
+        0: {
+            tempoMs: 340,
+            harp: [293.66, 369.99, 440.00, 587.33, 493.88, 440.00, 369.99, 440.00,
+                   329.63, 392.00, 493.88, 659.25, 587.33, 493.88, 392.00, 329.63],
+            bass: [146.83, 0, 220.00, 0, 146.83, 0, 220.00, 0,
+                   164.81, 0, 246.94, 0, 196.00, 0, 220.00, 0],
+            flute: [587.33, 0, 0, 659.25, 739.99, 0, 587.33, 0,
+                    659.25, 0, 0, 587.33, 493.88, 0, 0, 0]
+        },
+        // Fase 2: Posto Avançado (Misterioso e furtivo - escala Hijaz leve)
+        1: {
+            tempoMs: 320,
+            harp: [293.66, 311.13, 369.99, 392.00, 440.00, 392.00, 369.99, 311.13,
+                   293.66, 369.99, 440.00, 466.16, 440.00, 392.00, 369.99, 311.13],
+            bass: [146.83, 0, 0, 146.83, 220.00, 0, 0, 196.00,
+                   146.83, 0, 0, 146.83, 196.00, 0, 155.56, 0],
+            flute: [0, 0, 587.33, 622.25, 739.99, 0, 587.33, 0,
+                    0, 0, 783.99, 739.99, 622.25, 0, 587.33, 0]
+        },
+        // Fase 3: Muralha de Pedra (Marcha pastoral determinada)
+        2: {
+            tempoMs: 310,
+            harp: [261.63, 329.63, 392.00, 523.25, 392.00, 329.63, 293.66, 392.00,
+                   246.94, 293.66, 392.00, 493.88, 392.00, 293.66, 261.63, 329.63],
+            bass: [130.81, 0, 196.00, 0, 130.81, 0, 196.00, 0,
+                   123.47, 0, 196.00, 0, 130.81, 0, 164.81, 0],
+            flute: [523.25, 0, 587.33, 0, 659.25, 0, 587.33, 0,
+                    493.88, 0, 587.33, 0, 523.25, 0, 0, 0]
+        },
+        // Fase 4: Guarda Real (Suspense e tensão épica suave)
+        3: {
+            tempoMs: 295,
+            harp: [220.00, 261.63, 329.63, 440.00, 415.30, 329.63, 261.63, 329.63,
+                   233.08, 293.66, 349.23, 466.16, 440.00, 349.23, 329.63, 261.63],
+            bass: [110.00, 0, 164.81, 0, 110.00, 0, 164.81, 0,
+                   116.54, 0, 174.61, 0, 164.81, 0, 130.81, 0],
+            flute: [0, 659.25, 0, 698.46, 830.61, 0, 659.25, 0,
+                    0, 698.46, 0, 659.25, 587.33, 0, 523.25, 0]
+        },
+        // Fase 5: O Gigante Golias (Tema heroico leve de batalha final)
+        4: {
+            tempoMs: 270,
+            harp: [293.66, 349.23, 440.00, 587.33, 440.00, 349.23, 329.63, 440.00,
+                   261.63, 329.63, 392.00, 523.25, 392.00, 329.63, 293.66, 349.23],
+            bass: [146.83, 146.83, 220.00, 0, 146.83, 146.83, 220.00, 0,
+                   130.81, 130.81, 196.00, 0, 146.83, 0, 220.00, 0],
+            flute: [587.33, 0, 659.25, 698.46, 880.00, 0, 698.46, 659.25,
+                    523.25, 0, 587.33, 659.25, 587.33, 0, 0, 0]
+        }
+    };
+
+    function playMusicNote(freq, duration, type, peakGain, attack = 0.02) {
+        if (!audioCtx || !musicGainNode || !musicEnabled || freq <= 0) return;
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const env = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+
+        env.gain.setValueAtTime(0.0001, now);
+        env.gain.linearRampToValueAtTime(peakGain, now + attack);
+        env.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+        osc.connect(env);
+        env.connect(musicGainNode);
+        osc.start(now);
+        osc.stop(now + duration + 0.03);
+    }
+
+    function setMusicTheme(themeKey) {
+        if (currentMusicTheme === themeKey && musicInterval) return;
+        currentMusicTheme = themeKey;
+        musicStep = 0;
+        if (musicInterval) {
+            clearInterval(musicInterval);
+            musicInterval = null;
+        }
+        startMusicLoop();
+    }
+
+    function startMusicLoop() {
+        if (musicInterval || !audioCtx) return;
+        const theme = MUSIC_THEMES[currentMusicTheme] || MUSIC_THEMES.menu;
+
+        const tick = () => {
+            if (!audioCtx || audioCtx.state !== 'running' || !musicEnabled || document.hidden) return;
+            const activeTheme = MUSIC_THEMES[currentMusicTheme] || MUSIC_THEMES.menu;
+            const idx = musicStep % activeTheme.harp.length;
+
+            const harpFreq = activeTheme.harp[idx];
+            const bassFreq = activeTheme.bass[idx];
+            const fluteFreq = activeTheme.flute[idx];
+
+            // Harpa dedilhada suave
+            if (harpFreq) playMusicNote(harpFreq, 0.55, 'triangle', 0.24, 0.015);
+            // Baixo quente e discreto
+            if (bassFreq) playMusicNote(bassFreq, 0.85, 'sine', 0.32, 0.04);
+            // Flauta pastoral aérea
+            if (fluteFreq) playMusicNote(fluteFreq, 0.72, 'sine', 0.16, 0.08);
+
+            musicStep++;
+        };
+
+        musicInterval = setInterval(tick, theme.tempoMs);
+    }
+
+    // Pausa música automaticamente ao minimizar aba ou bloquear celular
+    document.addEventListener('visibilitychange', () => {
+        if (!audioCtx) return;
+        if (document.hidden) {
+            audioCtx.suspend().catch(() => {});
+        } else if (musicEnabled || soundEnabled) {
+            audioCtx.resume().catch(() => {});
+        }
+    });
+
+    function playTone(freqStart, freqEnd, duration, type = 'sine', volume = 0.18) {
+        if (!soundEnabled) return;
+        ensureAudio();
+        if (!audioCtx) return;
+
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freqStart, now);
+        if (freqEnd !== freqStart) {
+            osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+        }
+
+        gain.gain.setValueAtTime(volume, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+    }
+
+    function playNoise(duration, volume = 0.22, filterFreq = 800) {
+        if (!soundEnabled) return;
+        ensureAudio();
+        if (!audioCtx) return;
+
+        const bufferSize = Math.floor(audioCtx.sampleRate * duration);
+        const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+            data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.4));
+        }
+
+        const noise = audioCtx.createBufferSource();
+        noise.buffer = buffer;
+
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = filterFreq;
+
+        const gain = audioCtx.createGain();
+        gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(audioCtx.destination);
+        noise.start();
+    }
+
+    const SFX = {
+        stretch: () => playTone(160, 240, 0.06, 'triangle', 0.08),
+        launch: () => {
+            playTone(320, 120, 0.18, 'triangle', 0.22);
+            playNoise(0.14, 0.15, 1200);
+        },
+        ability: () => {
+            playTone(420, 880, 0.16, 'sine', 0.22);
+            playTone(620, 1180, 0.14, 'triangle', 0.14);
+        },
+        woodHit: (intensity = 1) => {
+            playTone(190, 95, 0.1, 'square', Math.min(0.18, 0.07 * intensity));
+        },
+        stoneHit: (intensity = 1) => {
+            playTone(130, 65, 0.12, 'triangle', Math.min(0.22, 0.08 * intensity));
+        },
+        enemyHit: () => {
+            playTone(360, 180, 0.16, 'sawtooth', 0.15);
+        },
+        enemyDefeat: () => {
+            playTone(480, 740, 0.12, 'triangle', 0.18);
+            setTimeout(() => playTone(740, 980, 0.16, 'triangle', 0.16), 70);
+        },
+        explosion: () => {
+            playNoise(0.45, 0.35, 450);
+            playTone(110, 32, 0.4, 'sawtooth', 0.28);
+        },
+        victory: () => {
+            [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
+                setTimeout(() => playTone(f, f * 1.02, 0.24, 'triangle', 0.2), idx * 110);
+            });
+        },
+        defeat: () => {
+            [330, 293, 246, 196].forEach((f, idx) => {
+                setTimeout(() => playTone(f, f * 0.96, 0.25, 'sawtooth', 0.14), idx * 140);
+            });
+        }
+    };
+
+    // ------------------------------------------------------------------------
+    // 2. CONFIGURAÇÕES DE PEDRAS, INIMIGOS E FASES
+    // ------------------------------------------------------------------------
+    const STONE_TYPES = {
+        normal: {
+            id: 'normal',
+            name: 'Pedra Comum',
+            desc: 'Tiro equilibrado e preciso',
+            icon: '🪨',
+            radius: 17,
+            density: 0.0042,
+            color: '#9ca3af',
+            border: '#4b5563'
+        },
+        triple: {
+            id: 'triple',
+            name: 'Pedras Triplas',
+            desc: 'Toque no ar para dividir em 3!',
+            icon: '☄️',
+            radius: 15,
+            density: 0.0038,
+            color: '#38bdf8',
+            border: '#0369a1'
+        },
+        heavy: {
+            id: 'heavy',
+            name: 'Pedra Pesada',
+            desc: 'Toque no ar para esmagar para baixo!',
+            icon: '🗿',
+            radius: 23,
+            density: 0.0095,
+            color: '#64748b',
+            border: '#1e293b'
+        },
+        fire: {
+            id: 'fire',
+            name: 'Pedra de Fogo',
+            desc: 'Toque no ar ou colida para explodir!',
+            icon: '🔥',
+            radius: 18,
+            density: 0.0045,
+            color: '#f97316',
+            border: '#9a3412'
+        },
+        pierce: {
+            id: 'pierce',
+            name: 'Pedra Perfurante',
+            desc: 'Toque no ar para impulso veloz reto!',
+            icon: '⚡',
+            radius: 16,
+            density: 0.0052,
+            color: '#22d3ee',
+            border: '#155e75'
+        }
+    };
+
+    const ENEMY_TYPES = {
+        recruit: {
+            name: 'Soldado Recruta',
+            radius: 22,
+            maxHp: 45,
+            points: 500,
+            helmetColor: '#c29246',
+            hasPlume: false,
+            hasShield: false,
+            hasSpear: false
+        },
+        spearman: {
+            name: 'Soldado Lanceiro',
+            radius: 23,
+            maxHp: 60,
+            points: 650,
+            helmetColor: '#b4833e',
+            hasPlume: false,
+            hasShield: false,
+            hasSpear: true
+        },
+        shield: {
+            name: 'Soldado com Escudo',
+            radius: 25,
+            maxHp: 95,
+            points: 850,
+            helmetColor: '#9c7134',
+            hasPlume: false,
+            hasShield: true,
+            hasSpear: true
+        },
+        commander: {
+            name: 'Comandante Filisteu',
+            radius: 27,
+            maxHp: 130,
+            points: 1200,
+            helmetColor: '#d97706',
+            hasPlume: true,
+            hasShield: false,
+            hasSpear: false
+        },
+        goliath: {
+            name: 'CHEFE GOLIAS',
+            radius: 44,
+            maxHp: 340,
+            points: 5000,
+            helmetColor: '#b45309',
+            hasPlume: true,
+            hasShield: true,
+            hasSpear: true,
+            isBoss: true
+        }
+    };
+
+    // Mundo virtual fixo (1280 x 720) adaptado automaticamente para qualquer celular ou PC
+    const WORLD_W = 1280;
+    const WORLD_H = 720;
+    const GROUND_Y = 635;
+    const SLING_X = 215;
+    const SLING_Y = 515;
+
+    const LEVELS = [
+        {
+            title: 'Vale de Elá',
+            subtitle: 'O primeiro desafio',
+            stones: ['normal', 'normal', 'triple', 'normal'],
+            starThresholds: [2200, 3400, 4600],
+            blocks: [
+                { x: 780, y: 580, w: 24, h: 110, mat: 'wood' },
+                { x: 920, y: 580, w: 24, h: 110, mat: 'wood' },
+                { x: 850, y: 513, w: 185, h: 22, mat: 'wood' },
+                { x: 850, y: 455, w: 28, h: 90, mat: 'wood' }
+            ],
+            enemies: [
+                { type: 'recruit', x: 850, y: 605 },
+                { type: 'spearman', x: 850, y: 385 }
+            ]
+        },
+        {
+            title: 'Posto Avançado',
+            subtitle: 'Cuidado com os barris de óleo!',
+            stones: ['triple', 'fire', 'normal', 'heavy'],
+            starThresholds: [3200, 4800, 6200],
+            blocks: [
+                { x: 730, y: 585, w: 24, h: 100, mat: 'wood' },
+                { x: 850, y: 585, w: 24, h: 100, mat: 'wood' },
+                { x: 790, y: 523, w: 165, h: 22, mat: 'wood' },
+                { x: 790, y: 598, w: 34, h: 42, mat: 'oil' },
+
+                { x: 950, y: 580, w: 26, h: 110, mat: 'stone' },
+                { x: 1080, y: 580, w: 26, h: 110, mat: 'stone' },
+                { x: 1015, y: 513, w: 175, h: 22, mat: 'wood' }
+            ],
+            enemies: [
+                { type: 'recruit', x: 790, y: 485 },
+                { type: 'shield', x: 1015, y: 602 },
+                { type: 'spearman', x: 1015, y: 475 }
+            ]
+        },
+        {
+            title: 'Muralha de Pedra',
+            subtitle: 'Use a Pedra Pesada e Perfurante',
+            stones: ['heavy', 'pierce', 'fire', 'triple'],
+            starThresholds: [4000, 5800, 7400],
+            blocks: [
+                { x: 720, y: 565, w: 32, h: 140, mat: 'stone' },
+                { x: 840, y: 565, w: 32, h: 140, mat: 'stone' },
+                { x: 780, y: 483, w: 175, h: 24, mat: 'stone' },
+                { x: 780, y: 425, w: 24, h: 90, mat: 'wood' },
+
+                { x: 960, y: 585, w: 24, h: 100, mat: 'wood' },
+                { x: 1100, y: 585, w: 24, h: 100, mat: 'wood' },
+                { x: 1030, y: 523, w: 185, h: 22, mat: 'wood' },
+                { x: 1030, y: 598, w: 34, h: 42, mat: 'oil' }
+            ],
+            enemies: [
+                { type: 'shield', x: 780, y: 602 },
+                { type: 'recruit', x: 1030, y: 485 },
+                { type: 'commander', x: 1155, y: 600 }
+            ]
+        },
+        {
+            title: 'Guarda Real',
+            subtitle: 'Fortaleza dupla dos comandantes',
+            stones: ['fire', 'pierce', 'heavy', 'triple', 'fire'],
+            starThresholds: [5200, 7200, 9000],
+            blocks: [
+                { x: 690, y: 585, w: 24, h: 100, mat: 'wood' },
+                { x: 800, y: 585, w: 24, h: 100, mat: 'wood' },
+                { x: 745, y: 523, w: 155, h: 22, mat: 'wood' },
+                { x: 745, y: 598, w: 34, h: 42, mat: 'oil' },
+
+                { x: 895, y: 555, w: 30, h: 160, mat: 'stone' },
+                { x: 1035, y: 555, w: 30, h: 160, mat: 'stone' },
+                { x: 965, y: 463, w: 185, h: 24, mat: 'stone' },
+                { x: 915, y: 405, w: 22, h: 90, mat: 'wood' },
+                { x: 1015, y: 405, w: 22, h: 90, mat: 'wood' },
+                { x: 965, y: 349, w: 145, h: 20, mat: 'wood' }
+            ],
+            enemies: [
+                { type: 'spearman', x: 745, y: 485 },
+                { type: 'shield', x: 965, y: 602 },
+                { type: 'commander', x: 965, y: 420 },
+                { type: 'recruit', x: 965, y: 312 }
+            ]
+        },
+        {
+            title: 'O Gigante Golias',
+            subtitle: 'Batalha Final no Vale de Elá!',
+            stones: ['pierce', 'fire', 'heavy', 'triple', 'fire'],
+            starThresholds: [7500, 10500, 13000],
+            blocks: [
+                { x: 685, y: 575, w: 28, h: 120, mat: 'stone' },
+                { x: 795, y: 575, w: 28, h: 120, mat: 'wood' },
+                { x: 740, y: 503, w: 155, h: 22, mat: 'wood' },
+                { x: 740, y: 598, w: 34, h: 42, mat: 'oil' },
+
+                { x: 890, y: 535, w: 34, h: 200, mat: 'stone' },
+                { x: 1110, y: 535, w: 34, h: 200, mat: 'stone' },
+                { x: 1000, y: 422, w: 265, h: 26, mat: 'stone' },
+
+                { x: 935, y: 365, w: 24, h: 88, mat: 'wood' },
+                { x: 1065, y: 365, w: 24, h: 88, mat: 'wood' },
+                { x: 1000, y: 310, w: 175, h: 22, mat: 'wood' },
+                { x: 1000, y: 388, w: 34, h: 42, mat: 'oil' }
+            ],
+            enemies: [
+                { type: 'shield', x: 740, y: 465 },
+                { type: 'goliath', x: 1000, y: 585 },
+                { type: 'commander', x: 1000, y: 270 },
+                { type: 'spearman', x: 1175, y: 602 }
+            ]
+        }
+    ];
+
+    // ------------------------------------------------------------------------
+    // 3. ESTADO GLOBAL DO JOGO E PERSISTÊNCIA
+    // ------------------------------------------------------------------------
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    let progress = { unlocked: 1, stars: [0, 0, 0, 0, 0] };
+    try {
+        const saved = JSON.parse(localStorage.getItem('davi_golias_save'));
+        if (saved && Array.isArray(saved.stars)) progress = saved;
+    } catch (e) {}
+
+    function saveProgress() {
+        try {
+            localStorage.setItem('davi_golias_save', JSON.stringify(progress));
+        } catch (e) {}
+    }
+
+    let currentLevelIdx = 0;
+    let gameState = 'MENU'; // MENU, AIMING, FLYING, SETTLING, ENDED
+    let score = 0;
+
+    let engine, world;
+    let stoneQueue = [];
+    let currentStoneBody = null;
+    let activeProjectiles = [];
+    let blocks = [];
+    let enemies = [];
+    let particles = [];
+    let floatingTexts = [];
+    let trajectoryHistory = [];
+
+    // Variáveis de Mira & Câmera Dinâmica
+    let isDragging = false;
+    let dragPos = { x: SLING_X, y: SLING_Y };
+    const MAX_PULL = 115;
+
+    let baseScale = 1, baseOffsetX = 0, baseOffsetY = 0;
+    let viewScale = 1, viewOffsetX = 0, viewOffsetY = 0;
+    let camZoom = 1, camPanX = 0;
+    let previewTimer = 0;
+    let screenShake = 0;
+    let settleTimer = 0;
+    let globalTime = 0;
+
+    // ------------------------------------------------------------------------
+    // 4. CACHE OFFSCREEN DE CENÁRIO HD E SPRITES VETORIAIS DETALHADOS
+    // ------------------------------------------------------------------------
+    const spriteCache = {};
+    let cachedBackdrop = null;
+
+    const clouds = [
+        { x: 140, y: 95, scale: 1.0, speed: 9 },
+        { x: 490, y: 68, scale: 0.78, speed: 6 },
+        { x: 860, y: 110, scale: 1.15, speed: 11 },
+        { x: 1180, y: 78, scale: 0.85, speed: 7 }
+    ];
+
+    const dustMotes = Array.from({ length: 28 }, () => ({
+        x: Math.random() * WORLD_W,
+        y: 120 + Math.random() * (GROUND_Y - 140),
+        r: 1.5 + Math.random() * 2.5,
+        vx: 4 + Math.random() * 8,
+        phase: Math.random() * Math.PI * 2
+    }));
+
+    function createOffscreenCanvas(w, h) {
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        return c;
+    }
+
+    // Gera o cenário rico do Vale de Elá em alta definição uma única vez
+    function buildBackdropCache() {
+        const c = createOffscreenCanvas(WORLD_W, WORLD_H);
+        const g = c.getContext('2d');
+
+        // 1. Céu Dourado e Azul Mediterrâneo
+        const skyGrad = g.createLinearGradient(0, 0, 0, GROUND_Y);
+        skyGrad.addColorStop(0, '#0284c7');
+        skyGrad.addColorStop(0.45, '#38bdf8');
+        skyGrad.addColorStop(0.82, '#fde68a');
+        skyGrad.addColorStop(1, '#fed7aa');
+        g.fillStyle = skyGrad;
+        g.fillRect(0, 0, WORLD_W, GROUND_Y);
+
+        // 2. Sol Radiante + Raios Volumétricos
+        const sunX = 1040, sunY = 125;
+        g.save();
+        g.translate(sunX, sunY);
+        for (let i = 0; i < 12; i++) {
+            g.rotate((Math.PI * 2) / 12);
+            const rayGrad = g.createLinearGradient(0, 0, 0, 420);
+            rayGrad.addColorStop(0, 'rgba(254, 243, 199, 0.24)');
+            rayGrad.addColorStop(1, 'rgba(254, 243, 199, 0)');
+            g.fillStyle = rayGrad;
+            g.beginPath();
+            g.moveTo(-18, 0);
+            g.lineTo(18, 0);
+            g.lineTo(65, 420);
+            g.lineTo(-65, 420);
+            g.closePath();
+            g.fill();
+        }
+        g.restore();
+
+        const sunHalo = g.createRadialGradient(sunX, sunY, 15, sunX, sunY, 130);
+        sunHalo.addColorStop(0, '#ffffff');
+        sunHalo.addColorStop(0.32, '#fef08a');
+        sunHalo.addColorStop(0.65, 'rgba(253, 224, 71, 0.35)');
+        sunHalo.addColorStop(1, 'rgba(253, 224, 71, 0)');
+        g.fillStyle = sunHalo;
+        g.beginPath();
+        g.arc(sunX, sunY, 130, 0, Math.PI * 2);
+        g.fill();
+
+        // 3. Montanhas Distantes (Camada 1 - Névoa Azul-Violeta)
+        g.fillStyle = '#7dd3fc';
+        g.beginPath();
+        g.moveTo(0, GROUND_Y);
+        g.lineTo(0, 410);
+        g.quadraticCurveTo(180, 310, 370, 395);
+        g.quadraticCurveTo(560, 290, 770, 385);
+        g.quadraticCurveTo(990, 285, 1280, 375);
+        g.lineTo(1280, GROUND_Y);
+        g.closePath();
+        g.fill();
+
+        // 4. Colinas de Judá (Camada 2 - Verde Oliva Dourado)
+        const hillGrad1 = g.createLinearGradient(0, 370, 0, GROUND_Y);
+        hillGrad1.addColorStop(0, '#84cc16');
+        hillGrad1.addColorStop(1, '#4d7c0f');
+        g.fillStyle = hillGrad1;
+        g.beginPath();
+        g.moveTo(0, GROUND_Y);
+        g.lineTo(0, 470);
+        g.quadraticCurveTo(260, 390, 520, 465);
+        g.quadraticCurveTo(820, 375, 1100, 455);
+        g.quadraticCurveTo(1200, 430, 1280, 450);
+        g.lineTo(1280, GROUND_Y);
+        g.closePath();
+        g.fill();
+
+        // 5. Ruínas Antigas e Tendas Filisteias ao Fundo
+        drawBackgroundTent(g, 930, 445, 0.72);
+        drawBackgroundTent(g, 1135, 442, 0.85);
+        drawBackgroundRuins(g, 430, 442);
+
+        // 6. Colinas Próximas (Camada 3)
+        const hillGrad2 = g.createLinearGradient(0, 460, 0, GROUND_Y);
+        hillGrad2.addColorStop(0, '#65a30d');
+        hillGrad2.addColorStop(1, '#365314');
+        g.fillStyle = hillGrad2;
+        g.beginPath();
+        g.moveTo(0, GROUND_Y);
+        g.lineTo(0, 520);
+        g.quadraticCurveTo(320, 465, 640, 525);
+        g.quadraticCurveTo(960, 475, 1280, 515);
+        g.lineTo(1280, GROUND_Y);
+        g.closePath();
+        g.fill();
+
+        // 7. Oliveiras e Ciprestes
+        drawOliveTree(g, 82, 540, 0.95);
+        drawCypressTree(g, 335, 515, 0.78);
+        drawOliveTree(g, 1215, 530, 0.9);
+
+        // 8. Solo Estratificado do Vale de Elá
+        // Gramado superior com relevo
+        const grassGrad = g.createLinearGradient(0, GROUND_Y - 12, 0, GROUND_Y + 18);
+        grassGrad.addColorStop(0, '#84cc16');
+        grassGrad.addColorStop(0.5, '#65a30d');
+        grassGrad.addColorStop(1, '#3f6212');
+        g.fillStyle = grassGrad;
+        g.fillRect(0, GROUND_Y - 6, WORLD_W, 22);
+
+        // Linha de contorno da grama
+        g.strokeStyle = '#365314';
+        g.lineWidth = 3;
+        g.beginPath();
+        g.moveTo(0, GROUND_Y - 6);
+        g.lineTo(WORLD_W, GROUND_Y - 6);
+        g.stroke();
+
+        // Tufos de grama e flores silvestres
+        for (let gx = 15; gx < WORLD_W; gx += 34) {
+            g.fillStyle = '#4d7c0f';
+            g.beginPath();
+            g.moveTo(gx, GROUND_Y - 5);
+            g.lineTo(gx + 5, GROUND_Y - 14);
+            g.lineTo(gx + 10, GROUND_Y - 5);
+            g.fill();
+
+            if (gx % 102 === 15) {
+                g.fillStyle = '#fef08a';
+                g.beginPath();
+                g.arc(gx + 5, GROUND_Y - 14, 2.5, 0, Math.PI * 2);
+                g.fill();
+            }
+        }
+
+        // Subsolo Terroso Estratificado
+        const dirtGrad = g.createLinearGradient(0, GROUND_Y + 14, 0, WORLD_H);
+        dirtGrad.addColorStop(0, '#92400e');
+        dirtGrad.addColorStop(0.45, '#78350f');
+        dirtGrad.addColorStop(1, '#451a03');
+        g.fillStyle = dirtGrad;
+        g.fillRect(0, GROUND_Y + 14, WORLD_W, WORLD_H - GROUND_Y);
+
+        // Pedregulhos enterrados no subsolo
+        for (let sx = 30; sx < WORLD_W; sx += 75) {
+            const sy = GROUND_Y + 34 + ((sx * 17) % 36);
+            const rx = 10 + ((sx * 7) % 12);
+            const ry = 6 + ((sx * 3) % 6);
+            g.fillStyle = 'rgba(41, 21, 9, 0.35)';
+            g.beginPath();
+            g.ellipse(sx, sy, rx, ry, 0.15, 0, Math.PI * 2);
+            g.fill();
+        }
+
+        cachedBackdrop = c;
+    }
+
+    function drawBackgroundTent(g, x, y, s) {
+        g.save();
+        g.translate(x, y);
+        g.scale(s, s);
+        // Corpo da tenda filisteia
+        g.fillStyle = '#b91c1c';
+        g.beginPath();
+        g.moveTo(-45, 0);
+        g.quadraticCurveTo(-20, -25, 0, -48);
+        g.quadraticCurveTo(20, -25, 45, 0);
+        g.closePath();
+        g.fill();
+
+        // Listras douradas
+        g.fillStyle = '#f59e0b';
+        g.beginPath();
+        g.moveTo(-16, 0);
+        g.lineTo(0, -48);
+        g.lineTo(16, 0);
+        g.closePath();
+        g.fill();
+
+        // Flâmula no topo
+        g.strokeStyle = '#451a03';
+        g.lineWidth = 2.5;
+        g.beginPath();
+        g.moveTo(0, -48);
+        g.lineTo(0, -64);
+        g.stroke();
+        g.fillStyle = '#ef4444';
+        g.beginPath();
+        g.moveTo(0, -64);
+        g.lineTo(18, -59);
+        g.lineTo(0, -54);
+        g.fill();
+        g.restore();
+    }
+
+    function drawBackgroundRuins(g, x, y) {
+        g.save();
+        g.translate(x, y);
+        g.fillStyle = 'rgba(214, 211, 209, 0.55)';
+        g.fillRect(-26, -34, 12, 34);
+        g.fillRect(10, -24, 12, 24);
+        g.fillRect(-32, -39, 26, 6);
+        g.restore();
+    }
+
+    function drawOliveTree(g, x, y, s) {
+        g.save();
+        g.translate(x, y);
+        g.scale(s, s);
+        // Tronco retorcido
+        g.fillStyle = '#5c3a21';
+        g.beginPath();
+        g.moveTo(-10, 0);
+        g.quadraticCurveTo(-14, -45, -4, -85);
+        g.lineTo(8, -85);
+        g.quadraticCurveTo(14, -45, 10, 0);
+        g.closePath();
+        g.fill();
+
+        // Copa verde-prateada típica de oliveira
+        const puffs = [
+            { x: 0, y: -102, r: 42, col: '#4d7c0f' },
+            { x: -32, y: -86, r: 30, col: '#65a30d' },
+            { x: 32, y: -86, r: 30, col: '#3f6212' },
+            { x: 0, y: -115, r: 32, col: '#84cc16' }
+        ];
+        puffs.forEach(p => {
+            g.fillStyle = p.col;
+            g.beginPath();
+            g.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+            g.fill();
+        });
+        g.restore();
+    }
+
+    function drawCypressTree(g, x, y, s) {
+        g.save();
+        g.translate(x, y);
+        g.scale(s, s);
+        g.fillStyle = '#451a03';
+        g.fillRect(-4, -20, 8, 20);
+        g.fillStyle = '#365314';
+        g.beginPath();
+        g.moveTo(-18, -18);
+        g.quadraticCurveTo(-16, -75, 0, -125);
+        g.quadraticCurveTo(16, -75, 18, -18);
+        g.closePath();
+        g.fill();
+        g.restore();
+    }
+
+    // ------------------------------------------------------------------------
+    // SPRITE DE DAVI (ALTA DEFINIÇÃO COM CEL-SHADING)
+    // ------------------------------------------------------------------------
+    function getDavidSprite(stateKey) {
+        if (spriteCache['david_' + stateKey]) return spriteCache['david_' + stateKey];
+        const c = createOffscreenCanvas(150, 170);
+        const g = c.getContext('2d');
+        g.translate(75, 148);
+
+        const outline = '#291509';
+        g.lineJoin = 'round';
+        g.lineCap = 'round';
+
+        // Sombra no chão
+        g.fillStyle = 'rgba(0,0,0,0.22)';
+        g.beginPath();
+        g.ellipse(0, 6, 26, 7, 0, 0, Math.PI * 2);
+        g.fill();
+
+        // Pernas e Sandálias de Couro
+        g.strokeStyle = outline;
+        g.lineWidth = 2.6;
+        g.fillStyle = '#f2b885';
+        // Perna esquerda
+        g.fillRect(-13, -34, 9, 32);
+        g.strokeRect(-13, -34, 9, 32);
+        // Perna direita
+        g.fillRect(4, -34, 9, 32);
+        g.strokeRect(4, -34, 9, 32);
+
+        // Sandálias
+        g.fillStyle = '#78350f';
+        g.beginPath();
+        g.roundRect(-16, -6, 15, 7, 3);
+        g.roundRect(2, -6, 15, 7, 3);
+        g.fill();
+        g.stroke();
+
+        // Túnica de Pastor (Creme/Bege com Cel-Shading)
+        const tunicGrad = g.createLinearGradient(-22, -88, 22, -26);
+        tunicGrad.addColorStop(0, '#fef3c7');
+        tunicGrad.addColorStop(1, '#e7c996');
+        g.fillStyle = tunicGrad;
+        g.beginPath();
+        g.moveTo(-18, -86);
+        g.lineTo(18, -86);
+        g.lineTo(23, -26);
+        g.lineTo(-23, -26);
+        g.closePath();
+        g.fill();
+        g.stroke();
+
+        // Gola em V
+        g.fillStyle = '#f2b885';
+        g.beginPath();
+        g.moveTo(-8, -86);
+        g.lineTo(0, -72);
+        g.lineTo(8, -86);
+        g.closePath();
+        g.fill();
+        g.stroke();
+
+        // Faixa/Cinto Marrom + Alforje de Pedras na Cintura
+        g.fillStyle = '#92400e';
+        g.fillRect(-20, -54, 40, 9);
+        g.strokeRect(-20, -54, 40, 9);
+
+        // Alforje de couro lateral com pedrinhas
+        g.fillStyle = '#b45309';
+        g.beginPath();
+        g.roundRect(-27, -51, 16, 19, 5);
+        g.fill();
+        g.stroke();
+        g.fillStyle = '#9ca3af';
+        g.beginPath();
+        g.arc(-21, -51, 3.5, 0, Math.PI * 2);
+        g.arc(-16, -50, 3, 0, Math.PI * 2);
+        g.fill();
+
+        // Cabeça
+        const skinGrad = g.createRadialGradient(-4, -112, 4, 0, -108, 26);
+        skinGrad.addColorStop(0, '#ffd4ad');
+        skinGrad.addColorStop(1, '#eab07c');
+        g.fillStyle = skinGrad;
+        g.beginPath();
+        g.arc(0, -108, 23, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+
+        // Orelha
+        g.beginPath();
+        g.arc(-22, -107, 5, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+
+        // Cabelo Castanho Cacheado
+        g.fillStyle = '#4a2511';
+        g.beginPath();
+        g.arc(-2, -114, 24, Math.PI * 0.92, Math.PI * 2.08);
+        g.arc(-17, -124, 9, 0, Math.PI * 2);
+        g.arc(-5, -131, 10, 0, Math.PI * 2);
+        g.arc(9, -129, 10, 0, Math.PI * 2);
+        g.arc(19, -121, 8, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+
+        // Faixa Vermelha na Testa + Pontas Esvoaçantes
+        g.fillStyle = '#dc2626';
+        g.beginPath();
+        g.roundRect(-23, -121, 46, 7.5, 3);
+        g.fill();
+        g.stroke();
+
+        // Pontas da faixa atrás da cabeça
+        g.beginPath();
+        g.moveTo(-22, -118);
+        g.lineTo(-36, -124);
+        g.lineTo(-32, -115);
+        g.lineTo(-38, -109);
+        g.lineTo(-22, -115);
+        g.closePath();
+        g.fill();
+        g.stroke();
+
+        // Cachos por cima da faixa
+        g.fillStyle = '#4a2511';
+        g.beginPath();
+        g.arc(-10, -124, 6, 0, Math.PI * 2);
+        g.arc(4, -125, 6.5, 0, Math.PI * 2);
+        g.arc(15, -122, 5.5, 0, Math.PI * 2);
+        g.fill();
+
+        // Expressão Facial
+        // Bochechas rosadas
+        g.fillStyle = 'rgba(244, 63, 94, 0.28)';
+        g.beginPath();
+        g.ellipse(-6, -101, 4.5, 2.5, 0, 0, Math.PI * 2);
+        g.ellipse(15, -101, 4.5, 2.5, 0, 0, Math.PI * 2);
+        g.fill();
+
+        // Olhos
+        g.fillStyle = '#ffffff';
+        g.beginPath();
+        g.ellipse(2, -107, 4.2, 5, 0, 0, Math.PI * 2);
+        g.ellipse(13, -107, 4.2, 5, 0, 0, Math.PI * 2);
+        g.fill();
+        g.lineWidth = 1.6;
+        g.stroke();
+
+        g.fillStyle = '#1e1b18';
+        g.beginPath();
+        g.arc(3.2, -107, 2.3, 0, Math.PI * 2);
+        g.arc(14.2, -107, 2.3, 0, Math.PI * 2);
+        g.fill();
+
+        // Brilho nos olhos
+        g.fillStyle = '#ffffff';
+        g.beginPath();
+        g.arc(4, -108.5, 1, 0, Math.PI * 2);
+        g.arc(15, -108.5, 1, 0, Math.PI * 2);
+        g.fill();
+
+        // Sobrancelhas e Boca por Estado
+        g.lineWidth = 2.4;
+        if (stateKey === 'aim') {
+            // Sobrancelhas determinadas
+            g.beginPath();
+            g.moveTo(-3, -115); g.lineTo(6, -112);
+            g.moveTo(18, -115); g.lineTo(10, -112);
+            g.stroke();
+            // Sorriso confiante cerrado
+            g.fillStyle = '#ffffff';
+            g.beginPath();
+            g.roundRect(4, -98, 9, 4.5, 2);
+            g.fill();
+            g.stroke();
+        } else if (stateKey === 'worried') {
+            // Sobrancelhas preocupadas + gota de suor
+            g.beginPath();
+            g.moveTo(-3, -112); g.lineTo(5, -115);
+            g.moveTo(18, -112); g.lineTo(10, -115);
+            g.stroke();
+            g.beginPath();
+            g.arc(8, -94, 4, Math.PI * 1.1, Math.PI * 1.9);
+            g.stroke();
+            // Gota de suor
+            g.fillStyle = '#38bdf8';
+            g.beginPath();
+            g.moveTo(-16, -112);
+            g.quadraticCurveTo(-20, -104, -16, -104);
+            g.quadraticCurveTo(-12, -104, -16, -112);
+            g.fill();
+        } else {
+            // Sorriso alegre
+            g.beginPath();
+            g.moveTo(-2, -114); g.lineTo(5, -114);
+            g.moveTo(10, -114); g.lineTo(17, -114);
+            g.moveTo(4, -98);
+            g.quadraticCurveTo(9, -92, 14, -98);
+            g.stroke();
+        }
+
+        // Braços
+        g.lineWidth = 2.6;
+        g.fillStyle = '#f2b885';
+        if (stateKey === 'aim') {
+            // Braço esquerdo estendido para frente e direito puxando
+            g.beginPath();
+            g.roundRect(14, -82, 24, 9, 4);
+            g.fill();
+            g.stroke();
+        } else {
+            // Braços relaxados prontos para agir
+            g.beginPath();
+            g.roundRect(-24, -82, 9, 25, 4);
+            g.roundRect(15, -82, 9, 25, 4);
+            g.fill();
+            g.stroke();
+        }
+
+        spriteCache['david_' + stateKey] = c;
+        return c;
+    }
+
+    // ------------------------------------------------------------------------
+    // SPRITE DOS FILISTEUS E CHEFE GOLIAS (COM CAPACETES AUTÊNTICOS DE FILISTEU)
+    // ------------------------------------------------------------------------
+    function getEnemySprite(typeKey, isHurt) {
+        const cacheKey = `enemy_${typeKey}_${isHurt ? 'hurt' : 'ok'}`;
+        if (spriteCache[cacheKey]) return spriteCache[cacheKey];
+
+        const cfg = ENEMY_TYPES[typeKey];
+        const r = cfg.radius;
+        const size = r * 4.4;
+        const c = createOffscreenCanvas(size, size);
+        const g = c.getContext('2d');
+        g.translate(size * 0.5, size * 0.62);
+
+        const outline = '#261409';
+        g.lineJoin = 'round';
+        g.lineCap = 'round';
+
+        // Sombra de contato no solo/bloco
+        g.fillStyle = 'rgba(0,0,0,0.25)';
+        g.beginPath();
+        g.ellipse(0, r * 0.92, r * 0.95, r * 0.24, 0, 0, Math.PI * 2);
+        g.fill();
+
+        // Lança ao fundo (se aplicável)
+        if (cfg.hasSpear) {
+            g.save();
+            g.translate(-r * 0.92, r * 0.15);
+            g.rotate(-0.12);
+            g.strokeStyle = outline;
+            g.lineWidth = 2.4;
+            g.fillStyle = '#78350f';
+            g.fillRect(-3, -r * 1.45, 6, r * 2.25);
+            g.strokeRect(-3, -r * 1.45, 6, r * 2.25);
+
+            // Ponta de ferro da lança
+            g.fillStyle = '#cbd5e1';
+            g.beginPath();
+            g.moveTo(-7, -r * 1.45);
+            g.lineTo(0, -r * 1.95);
+            g.lineTo(7, -r * 1.45);
+            g.closePath();
+            g.fill();
+            g.stroke();
+            g.restore();
+        }
+
+        // Botas / Pés robustos
+        g.strokeStyle = outline;
+        g.lineWidth = 2.6;
+        g.fillStyle = '#5c2d16';
+        g.beginPath();
+        g.roundRect(-r * 0.65, r * 0.68, r * 0.52, r * 0.28, 5);
+        g.roundRect(r * 0.13, r * 0.68, r * 0.52, r * 0.28, 5);
+        g.fill();
+        g.stroke();
+
+        // Corpo Rechonchudo com Armadura de Escamas de Bronze
+        const armorGrad = g.createRadialGradient(-r * 0.25, -r * 0.15, r * 0.15, 0, 0, r * 1.1);
+        armorGrad.addColorStop(0, cfg.isBoss ? '#f59e0b' : '#eab308');
+        armorGrad.addColorStop(0.65, '#b45309');
+        armorGrad.addColorStop(1, '#78350f');
+        g.fillStyle = armorGrad;
+        g.beginPath();
+        g.arc(0, 0, r, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+
+        // Escamas decorativas no peito
+        g.strokeStyle = 'rgba(69, 26, 3, 0.45)';
+        g.lineWidth = 1.8;
+        for (let row = 0; row < 2; row++) {
+            const sy = r * (0.28 + row * 0.2);
+            for (let col = -1; col <= 1; col++) {
+                g.beginPath();
+                g.arc(col * r * 0.34, sy, r * 0.18, 0, Math.PI);
+                g.stroke();
+            }
+        }
+
+        // Cinto de Couro com Fivela de Bronze
+        g.strokeStyle = outline;
+        g.lineWidth = 2.4;
+        g.fillStyle = '#451a03';
+        g.beginPath();
+        g.roundRect(-r * 0.88, r * 0.44, r * 1.76, r * 0.22, 4);
+        g.fill();
+        g.stroke();
+
+        g.fillStyle = '#fbbf24';
+        g.fillRect(-r * 0.18, r * 0.41, r * 0.36, r * 0.28);
+        g.strokeRect(-r * 0.18, r * 0.41, r * 0.36, r * 0.28);
+
+        // Rosto e Barba Filisteia
+        g.fillStyle = '#f2b885';
+        g.beginPath();
+        g.arc(0, -r * 0.22, r * 0.64, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+
+        // Barba / Bigode espesso
+        g.fillStyle = cfg.isBoss ? '#291509' : '#4a2511';
+        g.beginPath();
+        g.arc(0, -r * 0.08, r * 0.54, 0.12 * Math.PI, 0.88 * Math.PI);
+        g.quadraticCurveTo(0, -r * 0.18, -r * 0.51, -r * 0.03);
+        g.fill();
+        g.stroke();
+
+        // Tufos de cabelo bagunçado aparecendo se o capacete entortar
+        if (isHurt) {
+            g.fillStyle = '#3b1d0e';
+            g.beginPath();
+            g.arc(-r * 0.45, -r * 0.68, r * 0.22, 0, Math.PI * 2);
+            g.arc(r * 0.48, -r * 0.65, r * 0.2, 0, Math.PI * 2);
+            g.fill();
+        }
+
+        // Olhos e Expressão
+        if (!isHurt) {
+            // Olhos bravos / provocadores
+            g.fillStyle = '#ffffff';
+            g.beginPath();
+            g.arc(-r * 0.24, -r * 0.28, r * 0.17, 0, Math.PI * 2);
+            g.arc(r * 0.24, -r * 0.28, r * 0.17, 0, Math.PI * 2);
+            g.fill();
+            g.lineWidth = 1.8;
+            g.stroke();
+
+            g.fillStyle = '#1c1917';
+            g.beginPath();
+            g.arc(-r * 0.27, -r * 0.28, r * 0.08, 0, Math.PI * 2);
+            g.arc(r * 0.21, -r * 0.28, r * 0.08, 0, Math.PI * 2);
+            g.fill();
+
+            // Sobrancelhas franzidas
+            g.lineWidth = cfg.isBoss ? 4 : 2.6;
+            g.beginPath();
+            g.moveTo(-r * 0.42, -r * 0.44); g.lineTo(-r * 0.1, -r * 0.35);
+            g.moveTo(r * 0.42, -r * 0.44); g.lineTo(r * 0.1, -r * 0.35);
+            g.stroke();
+
+            // Boca zombeteira
+            g.fillStyle = '#7f1d1d';
+            g.beginPath();
+            g.arc(0, -r * 0.04, r * 0.22, 0, Math.PI);
+            g.fill();
+            g.stroke();
+        } else {
+            // Olhos espremidos de tontura (> <)
+            g.lineWidth = cfg.isBoss ? 3.8 : 2.5;
+            g.beginPath();
+            g.moveTo(-r * 0.36, -r * 0.36); g.lineTo(-r * 0.16, -r * 0.26); g.lineTo(-r * 0.36, -r * 0.16);
+            g.moveTo(r * 0.36, -r * 0.36); g.lineTo(r * 0.16, -r * 0.26); g.lineTo(r * 0.36, -r * 0.16);
+            g.stroke();
+
+            // Boca aberta atordoada
+            g.fillStyle = '#7f1d1d';
+            g.beginPath();
+            g.ellipse(0, -r * 0.02, r * 0.18, r * 0.13, 0, 0, Math.PI * 2);
+            g.fill();
+            g.stroke();
+        }
+
+        // --------------------------------------------------------------------
+        // CAPACETE AUTÊNTICO DE FILISTEU (Coroa Estriada / Emplumada + Abas)
+        // --------------------------------------------------------------------
+        g.save();
+        g.translate(0, -r * 0.48);
+        if (isHurt) {
+            g.rotate(0.26); // Capacete torto após tomar pancada!
+            g.translate(r * 0.08, -r * 0.05);
+        }
+
+        // Penacho Carmesim (para Comandante e Golias)
+        if (cfg.hasPlume) {
+            const plumeGrad = g.createLinearGradient(0, -r * 0.95, 0, -r * 0.3);
+            plumeGrad.addColorStop(0, '#ef4444');
+            plumeGrad.addColorStop(1, '#991b1b');
+            g.fillStyle = plumeGrad;
+            g.strokeStyle = outline;
+            g.lineWidth = 2.4;
+            g.beginPath();
+            g.moveTo(-r * 0.32, -r * 0.35);
+            g.quadraticCurveTo(-r * 0.42, -r * 0.95, 0, -r * 0.98);
+            g.quadraticCurveTo(r * 0.42, -r * 0.95, r * 0.32, -r * 0.35);
+            g.closePath();
+            g.fill();
+            g.stroke();
+        }
+
+        // Coroa Superior Estriada/Emplumada típica dos Guerreiros Filisteus
+        const crestGrad = g.createLinearGradient(0, -r * 0.68, 0, -r * 0.15);
+        crestGrad.addColorStop(0, '#fde047');
+        crestGrad.addColorStop(0.5, cfg.helmetColor);
+        crestGrad.addColorStop(1, '#78350f');
+        g.fillStyle = crestGrad;
+        g.strokeStyle = outline;
+        g.lineWidth = 2.4;
+
+        g.beginPath();
+        g.moveTo(-r * 0.62, -r * 0.12);
+        g.lineTo(-r * 0.72, -r * 0.56);
+        g.quadraticCurveTo(0, -r * 0.72, r * 0.72, -r * 0.56);
+        g.lineTo(r * 0.62, -r * 0.12);
+        g.closePath();
+        g.fill();
+        g.stroke();
+
+        // Estrias verticais da coroa filisteia
+        g.strokeStyle = 'rgba(69, 26, 3, 0.55)';
+        g.lineWidth = 1.8;
+        for (let i = -3; i <= 3; i++) {
+            g.beginPath();
+            g.moveTo(i * r * 0.16, -r * 0.15);
+            g.lineTo(i * r * 0.19, -r * 0.59);
+            g.stroke();
+        }
+
+        // Domo Principal do Elmo de Bronze
+        const domeGrad = g.createRadialGradient(-r * 0.2, -r * 0.2, r * 0.1, 0, 0, r * 0.75);
+        domeGrad.addColorStop(0, '#fef08a');
+        domeGrad.addColorStop(0.45, cfg.helmetColor);
+        domeGrad.addColorStop(1, '#713f12');
+        g.fillStyle = domeGrad;
+        g.strokeStyle = outline;
+        g.lineWidth = 2.5;
+        g.beginPath();
+        g.arc(0, 0, r * 0.68, Math.PI, 0);
+        g.closePath();
+        g.fill();
+        g.stroke();
+
+        // Abas Laterais Protetoras (Bochechas / Orelhas)
+        g.fillStyle = cfg.helmetColor;
+        // Aba esquerda
+        g.beginPath();
+        g.moveTo(-r * 0.68, 0);
+        g.lineTo(-r * 0.72, r * 0.36);
+        g.lineTo(-r * 0.52, r * 0.32);
+        g.lineTo(-r * 0.48, 0);
+        g.closePath();
+        g.fill();
+        g.stroke();
+
+        // Aba direita
+        g.beginPath();
+        g.moveTo(r * 0.68, 0);
+        g.lineTo(r * 0.72, r * 0.36);
+        g.lineTo(r * 0.52, r * 0.32);
+        g.lineTo(r * 0.48, 0);
+        g.closePath();
+        g.fill();
+        g.stroke();
+
+        // Faixa Frontal Rebitada + Protetor Nasal
+        g.fillStyle = '#fbbf24';
+        g.beginPath();
+        g.roundRect(-r * 0.7, -r * 0.08, r * 1.4, r * 0.14, 3);
+        g.fill();
+        g.stroke();
+
+        // Protetor Nasal Central
+        g.beginPath();
+        g.moveTo(-r * 0.08, r * 0.05);
+        g.lineTo(r * 0.08, r * 0.05);
+        g.lineTo(r * 0.05, r * 0.26);
+        g.lineTo(-r * 0.05, r * 0.26);
+        g.closePath();
+        g.fill();
+        g.stroke();
+
+        // Rebites metálicos na faixa
+        g.fillStyle = '#fef9c3';
+        [-0.48, -0.24, 0, 0.24, 0.48].forEach(rx => {
+            g.beginPath();
+            g.arc(r * rx, -r * 0.01, Math.max(1.5, r * 0.045), 0, Math.PI * 2);
+            g.fill();
+        });
+
+        g.restore();
+
+        // Escudo Redondo de Bronze (se aplicável)
+        if (cfg.hasShield) {
+            g.save();
+            g.translate(r * 0.76, r * 0.22);
+            const shieldR = r * 0.56;
+            const shGrad = g.createRadialGradient(-shieldR * 0.3, -shieldR * 0.3, 2, 0, 0, shieldR);
+            shGrad.addColorStop(0, '#fde047');
+            shGrad.addColorStop(0.65, '#b45309');
+            shGrad.addColorStop(1, '#78350f');
+            g.fillStyle = shGrad;
+            g.strokeStyle = outline;
+            g.lineWidth = 2.5;
+            g.beginPath();
+            g.arc(0, 0, shieldR, 0, Math.PI * 2);
+            g.fill();
+            g.stroke();
+
+            // Aro interno e umbo central do escudo
+            g.strokeStyle = '#fef08a';
+            g.lineWidth = 1.8;
+            g.beginPath();
+            g.arc(0, 0, shieldR * 0.72, 0, Math.PI * 2);
+            g.stroke();
+
+            g.fillStyle = '#fbbf24';
+            g.strokeStyle = outline;
+            g.beginPath();
+            g.arc(0, 0, shieldR * 0.24, 0, Math.PI * 2);
+            g.fill();
+            g.stroke();
+            g.restore();
+        }
+
+        spriteCache[cacheKey] = c;
+        return c;
+    }
+
+    // ------------------------------------------------------------------------
+    // SPRITES DAS 5 PEDRAS PROJÉTEIS
+    // ------------------------------------------------------------------------
+    function getStoneSprite(typeKey) {
+        if (spriteCache['stone_' + typeKey]) return spriteCache['stone_' + typeKey];
+        const cfg = STONE_TYPES[typeKey];
+        const r = cfg.radius;
+        const size = r * 3.2;
+        const c = createOffscreenCanvas(size, size);
+        const g = c.getContext('2d');
+        g.translate(size * 0.5, size * 0.5);
+
+        g.lineJoin = 'round';
+        g.lineCap = 'round';
+
+        if (typeKey === 'fire') {
+            // Aura de fogo
+            const glow = g.createRadialGradient(0, 0, r * 0.3, 0, 0, r * 1.45);
+            glow.addColorStop(0, '#fef08a');
+            glow.addColorStop(0.55, 'rgba(249, 115, 22, 0.75)');
+            glow.addColorStop(1, 'rgba(239, 68, 68, 0)');
+            g.fillStyle = glow;
+            g.beginPath();
+            g.arc(0, 0, r * 1.45, 0, Math.PI * 2);
+            g.fill();
+
+            // Rocha vulcânica com veios de magma
+            const grad = g.createRadialGradient(-r * 0.3, -r * 0.3, 2, 0, 0, r);
+            grad.addColorStop(0, '#fde047');
+            grad.addColorStop(0.5, '#ea580c');
+            grad.addColorStop(1, '#7c2d12');
+            g.fillStyle = grad;
+            g.strokeStyle = '#431407';
+            g.lineWidth = 2.4;
+            g.beginPath();
+            g.arc(0, 0, r, 0, Math.PI * 2);
+            g.fill();
+            g.stroke();
+        } else if (typeKey === 'pierce') {
+            // Ponta cristalina aerodinâmica
+            const grad = g.createLinearGradient(-r, 0, r, 0);
+            grad.addColorStop(0, '#0284c7');
+            grad.addColorStop(0.6, '#38bdf8');
+            grad.addColorStop(1, '#e0f2fe');
+            g.fillStyle = grad;
+            g.strokeStyle = '#0c4a6e';
+            g.lineWidth = 2.4;
+            g.beginPath();
+            g.moveTo(r * 1.25, 0);
+            g.lineTo(-r * 0.4, -r * 0.92);
+            g.lineTo(-r * 0.95, 0);
+            g.lineTo(-r * 0.4, r * 0.92);
+            g.closePath();
+            g.fill();
+            g.stroke();
+        } else if (typeKey === 'heavy') {
+            // Rocha pesada facetada de granito
+            const grad = g.createRadialGradient(-r * 0.3, -r * 0.3, 3, 0, 0, r);
+            grad.addColorStop(0, '#94a3b8');
+            grad.addColorStop(0.6, '#475569');
+            grad.addColorStop(1, '#1e293b');
+            g.fillStyle = grad;
+            g.strokeStyle = '#0f172a';
+            g.lineWidth = 2.6;
+            g.beginPath();
+            for (let i = 0; i < 8; i++) {
+                const ang = (i * Math.PI * 2) / 8;
+                const rad = r * (i % 2 === 0 ? 1.02 : 0.92);
+                const px = Math.cos(ang) * rad;
+                const py = Math.sin(ang) * rad;
+                if (i === 0) g.moveTo(px, py);
+                else g.lineTo(px, py);
+            }
+            g.closePath();
+            g.fill();
+            g.stroke();
+        } else if (typeKey === 'triple') {
+            // Pedra azul celeste brilhante
+            const grad = g.createRadialGradient(-r * 0.3, -r * 0.3, 2, 0, 0, r);
+            grad.addColorStop(0, '#bae6fd');
+            grad.addColorStop(0.55, '#0ea5e9');
+            grad.addColorStop(1, '#0369a1');
+            g.fillStyle = grad;
+            g.strokeStyle = '#0c4a6e';
+            g.lineWidth = 2.2;
+            g.beginPath();
+            g.arc(0, 0, r, 0, Math.PI * 2);
+            g.fill();
+            g.stroke();
+        } else {
+            // Pedra Comum Lisa do Ribeiro
+            const grad = g.createRadialGradient(-r * 0.3, -r * 0.3, 2, 0, 0, r);
+            grad.addColorStop(0, '#e5e7eb');
+            grad.addColorStop(0.55, '#9ca3af');
+            grad.addColorStop(1, '#4b5563');
+            g.fillStyle = grad;
+            g.strokeStyle = '#1f2937';
+            g.lineWidth = 2.3;
+            g.beginPath();
+            g.ellipse(0, 0, r * 1.05, r * 0.92, 0, 0, Math.PI * 2);
+            g.fill();
+            g.stroke();
+        }
+
+        // Reflexo especular
+        g.fillStyle = 'rgba(255,255,255,0.45)';
+        g.beginPath();
+        g.ellipse(-r * 0.32, -r * 0.32, r * 0.3, r * 0.16, -0.5, 0, Math.PI * 2);
+        g.fill();
+
+        spriteCache['stone_' + typeKey] = c;
+        return c;
+    }
+
+    // ------------------------------------------------------------------------
+    // 5. FÍSICA MATTER.JS, COLISÕES, PODERES ESPECIAIS E FASES
+    // ------------------------------------------------------------------------
+    function initPhysics() {
+        engine = Engine.create({
+            positionIterations: 8,
+            velocityIterations: 6
+        });
+        world = engine.world;
+        engine.gravity.y = 1.0;
+
+        // Chão e Paredes invisíveis de limite
+        const ground = Bodies.rectangle(WORLD_W * 0.5, GROUND_Y + 45, WORLD_W * 2.5, 90, {
+            isStatic: true,
+            friction: 0.9,
+            restitution: 0.15,
+            label: 'ground'
+        });
+        const leftWall = Bodies.rectangle(-80, WORLD_H * 0.5, 160, WORLD_H * 2, {
+            isStatic: true,
+            label: 'wall'
+        });
+        const rightWall = Bodies.rectangle(WORLD_W + 120, WORLD_H * 0.5, 160, WORLD_H * 2, {
+            isStatic: true,
+            label: 'wall'
+        });
+
+        World.add(world, [ground, leftWall, rightWall]);
+        setupCollisionEvents();
+    }
+
+    function loadLevel(idx) {
+        currentLevelIdx = idx;
+        const lvl = LEVELS[idx];
+
+        score = 0;
+        activeProjectiles = [];
+        blocks = [];
+        enemies = [];
+        particles = [];
+        floatingTexts = [];
+        trajectoryHistory = [];
+        currentStoneBody = null;
+        isDragging = false;
+        settleTimer = 0;
+        previewTimer = 1.45; // Mostra brevemente a fortaleza no início
+        camZoom = 1;
+        camPanX = 0;
+
+        initPhysics();
+
+        // Criar Blocos e Barris de Óleo
+        lvl.blocks.forEach(b => {
+            const isOil = b.mat === 'oil';
+            const isStone = b.mat === 'stone';
+            const body = Bodies.rectangle(b.x, b.y, b.w, b.h, {
+                density: isStone ? 0.0045 : (isOil ? 0.0025 : 0.002),
+                friction: 0.72,
+                restitution: 0.08,
+                label: 'block'
+            });
+            const maxHp = isStone ? 155 : (isOil ? 35 : 75);
+            body.gameEntity = {
+                kind: 'block',
+                mat: b.mat,
+                w: b.w,
+                h: b.h,
+                hp: maxHp,
+                maxHp: maxHp,
+                destroyed: false
+            };
+            blocks.push(body);
+            World.add(world, body);
+        });
+
+        // Criar Inimigos Filisteus / Golias
+        lvl.enemies.forEach(e => {
+            const cfg = ENEMY_TYPES[e.type];
+            const body = Bodies.circle(e.x, e.y, cfg.radius, {
+                density: cfg.isBoss ? 0.0065 : 0.0028,
+                friction: 0.75,
+                restitution: 0.15,
+                label: 'enemy'
+            });
+            body.gameEntity = {
+                kind: 'enemy',
+                type: e.type,
+                cfg: cfg,
+                hp: cfg.maxHp,
+                maxHp: cfg.maxHp,
+                defeated: false,
+                animOffset: Math.random() * Math.PI * 2
+            };
+            enemies.push(body);
+            World.add(world, body);
+        });
+
+        // Fila de Pedras de Davi
+        stoneQueue = [...lvl.stones];
+        spawnNextStone();
+
+        // Atualiza UI e Música da Fase
+        document.getElementById('hudScore').textContent = '0';
+        document.getElementById('hudLevel').textContent = `${idx + 1} / ${LEVELS.length}`;
+        document.getElementById('startScreen').classList.add('hidden');
+        document.getElementById('endModal').classList.add('hidden');
+        document.getElementById('hudOverlay').classList.remove('hidden');
+        document.getElementById('touchHintBanner').classList.remove('hidden');
+
+        setMusicTheme(idx);
+    }
+
+    function spawnNextStone() {
+        if (stoneQueue.length === 0) {
+            currentStoneBody = null;
+            updateStoneBadge(null);
+            return;
+        }
+        const typeKey = stoneQueue[0];
+        const cfg = STONE_TYPES[typeKey];
+        const body = Bodies.circle(SLING_X, SLING_Y, cfg.radius, {
+            isStatic: true,
+            density: cfg.density,
+            friction: 0.6,
+            restitution: 0.35,
+            label: 'stone'
+        });
+        body.stoneData = {
+            type: typeKey,
+            cfg: cfg,
+            abilityUsed: false,
+            firedTime: 0,
+            hasCollided: false
+        };
+        currentStoneBody = body;
+        dragPos = { x: SLING_X, y: SLING_Y };
+        gameState = 'AIMING';
+        World.add(world, body);
+        updateStoneBadge(cfg);
+    }
+
+    function updateStoneBadge(cfg) {
+        const badge = document.getElementById('hudAbilityBadge');
+        if (!cfg) {
+            badge.classList.add('opacity-40');
+            document.getElementById('hudStoneIcon').textContent = '🎒';
+            document.getElementById('hudStoneName').textContent = 'Alforje Vazio';
+            document.getElementById('hudStoneDesc').textContent = 'Aguardando resultado...';
+            return;
+        }
+        badge.classList.remove('opacity-40');
+        document.getElementById('hudStoneIcon').textContent = cfg.icon;
+        document.getElementById('hudStoneName').textContent = cfg.name;
+        document.getElementById('hudStoneDesc').textContent = cfg.desc;
+    }
+
+    function launchCurrentStone() {
+        if (!currentStoneBody) return;
+        const dx = SLING_X - dragPos.x;
+        const dy = SLING_Y - dragPos.y;
+        const dist = Math.hypot(dx, dy);
+
+        if (dist < 18) {
+            Body.setPosition(currentStoneBody, { x: SLING_X, y: SLING_Y });
+            dragPos = { x: SLING_X, y: SLING_Y };
+            return;
+        }
+
+        stoneQueue.shift();
+        Body.setStatic(currentStoneBody, false);
+
+        const power = 0.255;
+        Body.setVelocity(currentStoneBody, {
+            x: dx * power,
+            y: dy * power
+        });
+        Body.setAngularVelocity(currentStoneBody, (dx > 0 ? 1 : -1) * 0.14);
+
+        currentStoneBody.stoneData.firedTime = performance.now();
+        activeProjectiles.push(currentStoneBody);
+        trajectoryHistory = [];
+        currentStoneBody = null;
+        gameState = 'FLYING';
+        settleTimer = 0;
+
+        SFX.launch();
+        spawnDustPuff(SLING_X, SLING_Y, 8);
+    }
+
+    function activateStoneAbility() {
+        if (gameState !== 'FLYING' || activeProjectiles.length === 0) return;
+        const mainStone = activeProjectiles[activeProjectiles.length - 1];
+        if (!mainStone || !mainStone.stoneData || mainStone.stoneData.abilityUsed) return;
+
+        const sd = mainStone.stoneData;
+        sd.abilityUsed = true;
+        const pos = mainStone.position;
+        const vel = mainStone.velocity;
+
+        SFX.ability();
+
+        if (sd.type === 'triple') {
+            addFloatingText(pos.x, pos.y - 25, 'TRIPLA!', '#38bdf8', true);
+            [-0.22, 0.22].forEach(angleOffset => {
+                const clone = Bodies.circle(pos.x, pos.y, sd.cfg.radius * 0.9, {
+                    density: sd.cfg.density,
+                    friction: 0.6,
+                    restitution: 0.35,
+                    label: 'stone'
+                });
+                clone.stoneData = {
+                    type: 'triple',
+                    cfg: sd.cfg,
+                    abilityUsed: true,
+                    firedTime: performance.now(),
+                    hasCollided: false
+                };
+                const speed = Math.hypot(vel.x, vel.y);
+                const baseAngle = Math.atan2(vel.y, vel.x) + angleOffset;
+                Body.setVelocity(clone, {
+                    x: Math.cos(baseAngle) * speed,
+                    y: Math.sin(baseAngle) * speed
+                });
+                activeProjectiles.push(clone);
+                World.add(world, clone);
+            });
+            spawnDustPuff(pos.x, pos.y, 12);
+        } else if (sd.type === 'heavy') {
+            addFloatingText(pos.x, pos.y - 25, 'ESMAGAR!', '#cbd5e1', true);
+            Body.setVelocity(mainStone, { x: vel.x * 0.25, y: 26 });
+            spawnDustPuff(pos.x, pos.y, 14);
+        } else if (sd.type === 'fire') {
+            triggerExplosion(pos.x, pos.y, 145, 130);
+            World.remove(world, mainStone);
+            activeProjectiles = activeProjectiles.filter(p => p !== mainStone);
+        } else if (sd.type === 'pierce') {
+            addFloatingText(pos.x, pos.y - 25, 'ZAP!', '#22d3ee', true);
+            const angle = Math.atan2(vel.y, vel.x);
+            Body.setVelocity(mainStone, {
+                x: Math.cos(angle) * 32,
+                y: Math.sin(angle) * 32
+            });
+            spawnDustPuff(pos.x, pos.y, 12);
+        }
+    }
+
+    function setupCollisionEvents() {
+        Events.on(engine, 'collisionStart', event => {
+            event.pairs.forEach(pair => {
+                const { bodyA, bodyB } = pair;
+                const relVel = Math.hypot(
+                    bodyA.velocity.x - bodyB.velocity.x,
+                    bodyA.velocity.y - bodyB.velocity.y
+                );
+
+                if (relVel < 2.2) return;
+
+                const stone = bodyA.label === 'stone' ? bodyA : (bodyB.label === 'stone' ? bodyB : null);
+                const other = stone === bodyA ? bodyB : bodyA;
+
+                // Pedra de Fogo explode no primeiro impacto forte
+                if (stone && stone.stoneData && stone.stoneData.type === 'fire' && !stone.stoneData.hasCollided) {
+                    stone.stoneData.hasCollided = true;
+                    triggerExplosion(stone.position.x, stone.position.y, 145, 130);
+                    World.remove(world, stone);
+                    activeProjectiles = activeProjectiles.filter(p => p !== stone);
+                    return;
+                }
+
+                let dmgMultiplier = 1.0;
+                if (stone && stone.stoneData) {
+                    stone.stoneData.hasCollided = true;
+                    if (stone.stoneData.type === 'heavy') dmgMultiplier = 2.1;
+                    if (stone.stoneData.type === 'pierce') dmgMultiplier = 1.85;
+                }
+
+                const impactDmg = relVel * 4.8 * dmgMultiplier;
+
+                if (bodyA.gameEntity) applyEntityDamage(bodyA, impactDmg, relVel);
+                if (bodyB.gameEntity) applyEntityDamage(bodyB, impactDmg, relVel);
+
+                // Sons de impacto materiais
+                if (other && other.gameEntity && other.gameEntity.kind === 'block') {
+                    if (other.gameEntity.mat === 'stone') SFX.stoneHit(relVel * 0.2);
+                    else SFX.woodHit(relVel * 0.2);
+                }
+            });
+        });
+    }
+
+    function applyEntityDamage(body, dmg, relVel = 5) {
+        const ent = body.gameEntity;
+        if (!ent || ent.destroyed || ent.defeated) return;
+
+        ent.hp -= dmg;
+
+        if (ent.kind === 'block') {
+            if (ent.hp <= 0) {
+                ent.destroyed = true;
+                const pos = body.position;
+                World.remove(world, body);
+                blocks = blocks.filter(b => b !== body);
+
+                if (ent.mat === 'oil') {
+                    triggerExplosion(pos.x, pos.y, 165, 145);
+                } else {
+                    addScore(ent.mat === 'stone' ? 150 : 100);
+                    addFloatingText(pos.x, pos.y - 10, ent.mat === 'stone' ? '+150' : '+100', '#fef08a', false);
+                    spawnDebris(pos.x, pos.y, ent.mat === 'stone' ? '#94a3b8' : '#b45309', 10);
+                    if (relVel > 7) {
+                        addFloatingText(pos.x, pos.y - 34, 'CRASH!', '#fbbf24', true);
+                    }
+                }
+            }
+        } else if (ent.kind === 'enemy') {
+            SFX.enemyHit();
+            if (ent.hp <= 0) {
+                ent.defeated = true;
+                const pos = body.position;
+                World.remove(world, body);
+                enemies = enemies.filter(e => e !== body);
+
+                SFX.enemyDefeat();
+                addScore(ent.cfg.points);
+                addFloatingText(pos.x, pos.y - 25, `+${ent.cfg.points}`, '#4ade80', false);
+                addFloatingText(pos.x, pos.y - 52, ent.cfg.isBoss ? 'GOLIAS CAIU!' : 'POW!', '#f97316', true);
+                spawnDustPuff(pos.x, pos.y, ent.cfg.isBoss ? 28 : 14);
+                screenShake = Math.max(screenShake, ent.cfg.isBoss ? 16 : 7);
+            }
+        }
+    }
+
+    function triggerExplosion(x, y, radius, maxDmg) {
+        SFX.explosion();
+        screenShake = Math.max(screenShake, 14);
+        addFloatingText(x, y - 35, 'BOOM!', '#ef4444', true);
+
+        // Partículas de fogo e fumaça
+        for (let i = 0; i < 24; i++) {
+            const ang = Math.random() * Math.PI * 2;
+            const spd = 2 + Math.random() * 8;
+            particles.push({
+                x, y,
+                vx: Math.cos(ang) * spd,
+                vy: Math.sin(ang) * spd - 2,
+                r: 6 + Math.random() * 10,
+                color: i % 2 === 0 ? '#f97316' : '#fef08a',
+                alpha: 1,
+                decay: 0.03 + Math.random() * 0.02,
+                gravity: -0.05
+            });
+        }
+
+        // Onda de choque e dano em área
+        [...blocks, ...enemies].forEach(body => {
+            const dx = body.position.x - x;
+            const dy = body.position.y - y;
+            const dist = Math.hypot(dx, dy);
+            if (dist < radius) {
+                const factor = 1 - dist / radius;
+                const nx = dx / (dist || 1);
+                const ny = dy / (dist || 1);
+                Body.applyForce(body, body.position, {
+                    x: nx * 0.09 * factor,
+                    y: (ny - 0.35) * 0.09 * factor
+                });
+                applyEntityDamage(body, maxDmg * factor, 10);
+            }
+        });
+    }
+
+    function addScore(pts) {
+        score += Math.round(pts);
+        document.getElementById('hudScore').textContent = score;
+    }
+
+    function spawnDustPuff(x, y, count) {
+        for (let i = 0; i < count; i++) {
+            const ang = Math.random() * Math.PI * 2;
+            const spd = 1 + Math.random() * 4;
+            particles.push({
+                x, y,
+                vx: Math.cos(ang) * spd,
+                vy: Math.sin(ang) * spd - 1,
+                r: 5 + Math.random() * 8,
+                color: '#f5f5f4',
+                alpha: 0.85,
+                decay: 0.025 + Math.random() * 0.02,
+                gravity: -0.02
+            });
+        }
+    }
+
+    function spawnDebris(x, y, color, count) {
+        for (let i = 0; i < count; i++) {
+            const ang = Math.random() * Math.PI * 2;
+            const spd = 2 + Math.random() * 6;
+            particles.push({
+                x, y,
+                vx: Math.cos(ang) * spd,
+                vy: Math.sin(ang) * spd - 3,
+                r: 4 + Math.random() * 5,
+                color,
+                alpha: 1,
+                decay: 0.025,
+                gravity: 0.25,
+                isSquare: true
+            });
+        }
+    }
+
+    function addFloatingText(x, y, text, color, isComic) {
+        floatingTexts.push({
+            x, y,
+            text,
+            color,
+            isComic,
+            vy: -1.4,
+            alpha: 1,
+            scale: isComic ? 1.25 : 1.0
+        });
+    }
+
+    // ------------------------------------------------------------------------
+    // 6. CÂMERA DINÂMICA E CONTROLES TOUCH / MOUSE
+    // ------------------------------------------------------------------------
+    const gameWrapper = document.getElementById('gameWrapper');
+    let pseudoFullscreen = false;
+    let hadNativeFs = false;
+    let isRotatedLandscape = false;
+    let physViewportW = window.innerWidth;
+    let physViewportH = window.innerHeight;
+
+    function getRawViewportSize() {
+        if (window.visualViewport) {
+            return {
+                w: Math.round(window.visualViewport.width),
+                h: Math.round(window.visualViewport.height)
+            };
+        }
+        return {
+            w: window.innerWidth,
+            h: window.innerHeight
+        };
+    }
+
+    function getViewportSize() {
+        if (isRotatedLandscape) {
+            return { w: physViewportH, h: physViewportW };
+        }
+        return { w: physViewportW, h: physViewportH };
+    }
+
+    function resizeCanvas() {
+        const raw = getRawViewportSize();
+        physViewportW = raw.w;
+        physViewportH = raw.h;
+
+        // Se estiver em Tela Cheia num celular em pé (retrato), gira 90° para preencher toda a tela na horizontal
+        const isMobilePortrait = physViewportH > physViewportW && physViewportW <= 920;
+        isRotatedLandscape = pseudoFullscreen && isMobilePortrait;
+
+        if (isRotatedLandscape) {
+            gameWrapper.style.width = `${physViewportH}px`;
+            gameWrapper.style.height = `${physViewportW}px`;
+            gameWrapper.style.transformOrigin = 'top left';
+            gameWrapper.style.transform = `translate(${physViewportW}px, 0px) rotate(90deg)`;
+        } else {
+            gameWrapper.style.width = '100%';
+            gameWrapper.style.height = '100%';
+            gameWrapper.style.transformOrigin = '';
+            gameWrapper.style.transform = '';
+        }
+
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const { w, h } = getViewportSize();
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+
+        const scaleX = w / WORLD_W;
+        const scaleY = h / WORLD_H;
+        baseScale = Math.min(scaleX, scaleY);
+        baseOffsetX = (w - WORLD_W * baseScale) * 0.5;
+        baseOffsetY = (h - WORLD_H * baseScale) * 0.65;
+
+        viewScale = baseScale * camZoom;
+        viewOffsetX = baseOffsetX + camPanX * viewScale;
+        viewOffsetY = baseOffsetY;
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+    window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 180));
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', resizeCanvas);
+    }
+    resizeCanvas();
+
+    function updateCamera(dt) {
+        let targetZoom = 1.0;
+        let targetPanX = 0;
+
+        if (previewTimer > 0) {
+            previewTimer -= dt;
+            targetZoom = 0.94;
+            targetPanX = -110;
+        } else if (isDragging) {
+            targetZoom = 0.95;
+            targetPanX = -35;
+        } else if (gameState === 'FLYING' && activeProjectiles.length > 0) {
+            const lead = activeProjectiles[activeProjectiles.length - 1];
+            if (lead.position.y < 180) {
+                targetZoom = 0.90;
+            }
+            if (lead.position.x > 620) {
+                targetPanX = -Math.min(95, (lead.position.x - 620) * 0.25);
+            }
+        }
+
+        camZoom += (targetZoom - camZoom) * 0.08;
+        camPanX += (targetPanX - camPanX) * 0.08;
+
+        const { w, h } = getViewportSize();
+        viewScale = baseScale * camZoom;
+        viewOffsetX = (w - WORLD_W * viewScale) * 0.5 + camPanX * viewScale;
+        viewOffsetY = (h - WORLD_H * viewScale) * 0.68;
+    }
+
+    function screenToWorld(clientX, clientY) {
+        let sx, sy;
+        if (isRotatedLandscape) {
+            // Mapeamento exato do toque quando a tela está rotacionada 90° em modo paisagem
+            sx = clientY;
+            sy = physViewportW - clientX;
+        } else {
+            const rect = canvas.getBoundingClientRect();
+            sx = clientX - rect.left;
+            sy = clientY - rect.top;
+        }
+        return {
+            x: (sx - viewOffsetX) / viewScale,
+            y: (sy - viewOffsetY) / viewScale
+        };
+    }
+
+    canvas.addEventListener('pointerdown', e => {
+        ensureAudio();
+        if (gameState === 'MENU' || gameState === 'ENDED') return;
+
+        const pt = screenToWorld(e.clientX, e.clientY);
+
+        if (gameState === 'AIMING' && currentStoneBody) {
+            const distToSling = Math.hypot(pt.x - SLING_X, pt.y - SLING_Y);
+            // Área de toque generosa no celular para facilitar puxar o estilingue
+            if (distToSling <= 155) {
+                isDragging = true;
+                previewTimer = 0;
+                canvas.setPointerCapture(e.pointerId);
+                updateDragPosition(pt);
+                SFX.stretch();
+            }
+        } else if (gameState === 'FLYING') {
+            activateStoneAbility();
+        }
+    });
+
+    canvas.addEventListener('pointermove', e => {
+        if (!isDragging || !currentStoneBody) return;
+        const pt = screenToWorld(e.clientX, e.clientY);
+        updateDragPosition(pt);
+    });
+
+    function endDrag(e) {
+        if (!isDragging) return;
+        isDragging = false;
+        if (e && e.pointerId !== undefined) {
+            try { canvas.releasePointerCapture(e.pointerId); } catch (err) {}
+        }
+        launchCurrentStone();
+    }
+
+    canvas.addEventListener('pointerup', endDrag);
+    canvas.addEventListener('pointercancel', endDrag);
+
+    function updateDragPosition(pt) {
+        const dx = pt.x - SLING_X;
+        const dy = pt.y - SLING_Y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > MAX_PULL) {
+            const ang = Math.atan2(dy, dx);
+            dragPos.x = SLING_X + Math.cos(ang) * MAX_PULL;
+            dragPos.y = SLING_Y + Math.sin(ang) * MAX_PULL;
+        } else {
+            dragPos.x = pt.x;
+            dragPos.y = pt.y;
+        }
+        if (currentStoneBody) {
+            Body.setPosition(currentStoneBody, { x: dragPos.x, y: dragPos.y });
+        }
+    }
+
+    // ------------------------------------------------------------------------
+    // 7. LOOP PRINCIPAL DE ATUALIZAÇÃO E RENDERIZAÇÃO
+    // ------------------------------------------------------------------------
+    function updateGame(dt) {
+        globalTime += dt;
+
+        // Anima nuvens e partículas de poeira dourada
+        clouds.forEach(cl => {
+            cl.x += cl.speed * dt;
+            if (cl.x > WORLD_W + 140) cl.x = -140;
+        });
+
+        dustMotes.forEach(m => {
+            m.x += m.vx * dt;
+            m.y += Math.sin(globalTime * 1.8 + m.phase) * 0.25;
+            if (m.x > WORLD_W) m.x = 0;
+        });
+
+        // Atualiza partículas e textos flutuantes
+        for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            if (p.gravity) p.vy += p.gravity;
+            p.alpha -= p.decay;
+            if (p.alpha <= 0) particles.splice(i, 1);
+        }
+
+        for (let i = floatingTexts.length - 1; i >= 0; i--) {
+            const ft = floatingTexts[i];
+            ft.y += ft.vy;
+            ft.alpha -= 0.016;
+            if (ft.alpha <= 0) floatingTexts.splice(i, 1);
+        }
+
+        if (screenShake > 0) {
+            screenShake = Math.max(0, screenShake - 0.7);
+        }
+
+        if (gameState === 'MENU' || gameState === 'ENDED') return;
+
+        Engine.update(engine, 1000 / 60);
+        updateCamera(dt);
+
+        // Verifica inimigos que caíram fora da arena
+        for (let i = enemies.length - 1; i >= 0; i--) {
+            const e = enemies[i];
+            if (e.position.x > WORLD_W + 60 || e.position.x < -60 || e.position.y > WORLD_H + 80) {
+                applyEntityDamage(e, 9999, 10);
+            }
+        }
+
+        // Rastro da pedra em voo
+        if (gameState === 'FLYING' && activeProjectiles.length > 0) {
+            const lead = activeProjectiles[activeProjectiles.length - 1];
+            if (Math.random() < 0.65) {
+                trajectoryHistory.push({ x: lead.position.x, y: lead.position.y, r: 4 });
+                if (trajectoryHistory.length > 35) trajectoryHistory.shift();
+            }
+        }
+
+        // Verifica transição de turno ou fim de fase
+        if (enemies.length === 0) {
+            finishLevel(true);
+            return;
+        }
+
+        if (gameState === 'FLYING') {
+            const allSlowOrOut = activeProjectiles.every(p => {
+                const spd = Math.hypot(p.velocity.x, p.velocity.y);
+                const out = p.position.x > WORLD_W + 40 || p.position.x < -40 || p.position.y > WORLD_H + 40;
+                const aged = (performance.now() - p.stoneData.firedTime) > 6500;
+                return spd < 0.55 || out || aged;
+            });
+
+            if (activeProjectiles.length === 0 || allSlowOrOut) {
+                settleTimer += dt;
+                if (settleTimer >= 1.15) {
+                    activeProjectiles.forEach(p => World.remove(world, p));
+                    activeProjectiles = [];
+                    settleTimer = 0;
+
+                    if (stoneQueue.length > 0) {
+                        spawnNextStone();
+                    } else {
+                        finishLevel(false);
+                    }
+                }
+            } else {
+                settleTimer = 0;
+            }
+        }
+    }
+
+    function finishLevel(won) {
+        if (gameState === 'ENDED') return;
+        gameState = 'ENDED';
+        document.getElementById('touchHintBanner').classList.add('hidden');
+
+        const lvl = LEVELS[currentLevelIdx];
+        const modal = document.getElementById('endModal');
+        const title = document.getElementById('endTitle');
+        const badge = document.getElementById('endBadge');
+        const starsEl = document.getElementById('endStars');
+        const bonusEl = document.getElementById('endBonusText');
+        const nextBtn = document.getElementById('btnEndNext');
+
+        if (won) {
+            SFX.victory();
+            const unusedBonus = stoneQueue.length * 1000;
+            if (unusedBonus > 0) {
+                addScore(unusedBonus);
+                bonusEl.textContent = `+${unusedBonus} bônus por ${stoneQueue.length} pedra(s) restante(s)!`;
+            } else {
+                bonusEl.textContent = 'Todos os filisteus derrotados!';
+            }
+
+            let starsEarned = 1;
+            if (score >= lvl.starThresholds[2]) starsEarned = 3;
+            else if (score >= lvl.starThresholds[1]) starsEarned = 2;
+
+            progress.stars[currentLevelIdx] = Math.max(progress.stars[currentLevelIdx], starsEarned);
+            if (currentLevelIdx + 1 < LEVELS.length) {
+                progress.unlocked = Math.max(progress.unlocked, currentLevelIdx + 2);
+            }
+            saveProgress();
+
+            badge.textContent = `Fase ${currentLevelIdx + 1} • ${lvl.title}`;
+            badge.className = 'inline-block bg-emerald-500 text-white font-black text-xs uppercase px-3 py-1 rounded-full mb-1';
+            title.textContent = currentLevelIdx === LEVELS.length - 1 ? 'GOLIAS DERROTADO!' : 'VITÓRIA!';
+
+            starsEl.innerHTML = [1, 2, 3].map(n =>
+                `<span class="${n <= starsEarned ? 'opacity-100 scale-110' : 'opacity-25 grayscale'} transition-all">⭐</span>`
+            ).join('');
+
+            if (currentLevelIdx < LEVELS.length - 1) {
+                nextBtn.classList.remove('hidden');
+            } else {
+                nextBtn.classList.add('hidden');
+            }
+        } else {
+            SFX.defeat();
+            badge.textContent = `Fase ${currentLevelIdx + 1} • ${lvl.title}`;
+            badge.className = 'inline-block bg-rose-500 text-white font-black text-xs uppercase px-3 py-1 rounded-full mb-1';
+            title.textContent = 'TENTE NOVAMENTE!';
+            bonusEl.textContent = 'Acabaram as pedras do alforje!';
+            starsEl.innerHTML = `<span class="opacity-25 grayscale">⭐</span><span class="opacity-25 grayscale">⭐</span><span class="opacity-25 grayscale">⭐</span>`;
+            nextBtn.classList.add('hidden');
+        }
+
+        document.getElementById('endScore').textContent = score;
+        modal.classList.remove('hidden');
+    }
+
+    function renderGame() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        const { w, h } = getViewportSize();
+
+        // Preenche bordas externas (letterbox / pillarboxing) com tons naturais do céu e solo
+        const skyFill = ctx.createLinearGradient(0, 0, 0, h);
+        skyFill.addColorStop(0, '#0284c7');
+        skyFill.addColorStop(0.75, '#fed7aa');
+        skyFill.addColorStop(0.76, '#78350f');
+        skyFill.addColorStop(1, '#451a03');
+        ctx.fillStyle = skyFill;
+        ctx.fillRect(0, 0, w, h);
+
+        // Aplica transformação de câmera do mundo
+        const shakeX = screenShake > 0 ? (Math.random() - 0.5) * screenShake : 0;
+        const shakeY = screenShake > 0 ? (Math.random() - 0.5) * screenShake : 0;
+
+        ctx.translate(viewOffsetX + shakeX, viewOffsetY + shakeY);
+        ctx.scale(viewScale, viewScale);
+
+        // 1. Cenário Cached em HD
+        if (cachedBackdrop) {
+            ctx.drawImage(cachedBackdrop, 0, 0);
+        }
+
+        // 2. Nuvens Animadas
+        clouds.forEach(cl => drawCloud(ctx, cl.x, cl.y, cl.scale));
+
+        // 3. Partículas de Poeira Dourada Flutuantes
+        ctx.fillStyle = 'rgba(254, 249, 195, 0.55)';
+        dustMotes.forEach(m => {
+            ctx.beginPath();
+            ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+            ctx.fill();
+        });
+
+        // 4. Pedras de Reserva no Chão ao lado de Davi
+        for (let i = 1; i < stoneQueue.length; i++) {
+            const stKey = stoneQueue[i];
+            const spr = getStoneSprite(stKey);
+            const rx = SLING_X - 75 - (i - 1) * 32;
+            const ry = GROUND_Y - 18;
+            ctx.drawImage(spr, rx - spr.width * 0.5, ry - spr.height * 0.5);
+        }
+
+        // 5. Davi (com respiração ociosa)
+        const breath = Math.sin(globalTime * 3.2) * 1.8;
+        let davidState = 'idle';
+        if (isDragging) davidState = 'aim';
+        else if (stoneQueue.length === 0 && enemies.length > 0 && gameState !== 'MENU') davidState = 'worried';
+
+        const davidSprite = getDavidSprite(davidState);
+        ctx.save();
+        ctx.translate(SLING_X - 54, GROUND_Y - 6 + breath * 0.3);
+        ctx.scale(1, 1 - breath * 0.008);
+        ctx.drawImage(davidSprite, -davidSprite.width * 0.5, -davidSprite.height + 16);
+        ctx.restore();
+
+        // 6. Haste Traseira do Estilingue + Elástico Traseiro
+        drawSlingshotBack(ctx);
+
+        // 7. Linha Pontilhada de Previsão de Mira
+        if (isDragging && currentStoneBody) {
+            drawTrajectoryPreview(ctx);
+        }
+
+        // 8. Rastro de Voo
+        trajectoryHistory.forEach((pt, idx) => {
+            const ratio = idx / trajectoryHistory.length;
+            ctx.fillStyle = `rgba(255, 255, 255, ${ratio * 0.65})`;
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, pt.r * ratio + 1.5, 0, Math.PI * 2);
+            ctx.fill();
+        });
+
+        // 9. Pedra Atual no Estilingue e Pedras em Voo
+        if (currentStoneBody) {
+            drawStoneBody(ctx, currentStoneBody);
+        }
+        activeProjectiles.forEach(p => drawStoneBody(ctx, p));
+
+        // 10. Elástico Frontal e Haste Frontal do Estilingue
+        drawSlingshotFront(ctx);
+
+        // 11. Blocos da Fortaleza e Barris de Óleo
+        blocks.forEach(b => drawBlockBody(ctx, b));
+
+        // 12. Inimigos Filisteus e Chefe Golias
+        enemies.forEach(e => drawEnemyBody(ctx, e));
+
+        // 13. Partículas e Onomatopeias Estilo HQ
+        particles.forEach(p => {
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, p.alpha);
+            ctx.fillStyle = p.color;
+            if (p.isSquare) {
+                ctx.fillRect(p.x - p.r * 0.5, p.y - p.r * 0.5, p.r, p.r);
+            } else {
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.restore();
+        });
+
+        floatingTexts.forEach(ft => {
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, ft.alpha);
+            ctx.translate(ft.x, ft.y);
+            ctx.scale(ft.scale, ft.scale);
+            ctx.font = ft.isComic ? '900 28px "Fredoka One", sans-serif' : '900 20px "Fredoka One", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.lineWidth = 4;
+            ctx.strokeStyle = '#291509';
+            ctx.strokeText(ft.text, 0, 0);
+            ctx.fillStyle = ft.color;
+            ctx.fillText(ft.text, 0, 0);
+            ctx.restore();
+        });
+
+        ctx.restore();
+    }
+
+    function drawCloud(g, x, y, s) {
+        g.save();
+        g.translate(x, y);
+        g.scale(s, s);
+        g.fillStyle = 'rgba(255, 255, 255, 0.85)';
+        g.beginPath();
+        g.arc(-28, 5, 22, 0, Math.PI * 2);
+        g.arc(0, -6, 30, 0, Math.PI * 2);
+        g.arc(30, 4, 24, 0, Math.PI * 2);
+        g.arc(4, 12, 26, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+    }
+
+    function drawSlingshotBack(g) {
+        const pouchX = isDragging ? dragPos.x : SLING_X;
+        const pouchY = isDragging ? dragPos.y : SLING_Y;
+
+        // Elástico traseiro
+        g.strokeStyle = '#451a03';
+        g.lineWidth = 5;
+        g.beginPath();
+        g.moveTo(SLING_X + 14, SLING_Y - 2);
+        g.lineTo(pouchX, pouchY);
+        g.stroke();
+
+        // Garfo traseiro de madeira de oliveira
+        g.fillStyle = '#5c3419';
+        g.strokeStyle = '#291509';
+        g.lineWidth = 2.6;
+        g.beginPath();
+        g.roundRect(SLING_X + 6, SLING_Y - 12, 13, 62, 6);
+        g.fill();
+        g.stroke();
+    }
+
+    function drawSlingshotFront(g) {
+        const pouchX = isDragging ? dragPos.x : SLING_X;
+        const pouchY = isDragging ? dragPos.y : SLING_Y;
+
+        // Tronco e Garfo Frontal do Estilingue
+        const woodGrad = g.createLinearGradient(SLING_X - 20, SLING_Y, SLING_X + 10, GROUND_Y);
+        woodGrad.addColorStop(0, '#9a5b2c');
+        woodGrad.addColorStop(1, '#5c3419');
+        g.fillStyle = woodGrad;
+        g.strokeStyle = '#291509';
+        g.lineWidth = 2.8;
+
+        // Base fincada no chão
+        g.beginPath();
+        g.roundRect(SLING_X - 9, SLING_Y + 38, 18, GROUND_Y - (SLING_Y + 32), 6);
+        g.fill();
+        g.stroke();
+
+        // Haste frontal
+        g.beginPath();
+        g.roundRect(SLING_X - 19, SLING_Y - 12, 14, 62, 6);
+        g.fill();
+        g.stroke();
+
+        // Amarração de couro na junção
+        g.fillStyle = '#b45309';
+        g.fillRect(SLING_X - 11, SLING_Y + 36, 22, 12);
+        g.strokeRect(SLING_X - 11, SLING_Y + 36, 22, 12);
+
+        // Elástico frontal
+        g.strokeStyle = '#78350f';
+        g.lineWidth = 5.5;
+        g.beginPath();
+        g.moveTo(SLING_X - 12, SLING_Y - 2);
+        g.lineTo(pouchX, pouchY);
+        g.stroke();
+
+        // Bolsa de couro segurando a pedra
+        if (currentStoneBody) {
+            g.fillStyle = '#78350f';
+            g.strokeStyle = '#291509';
+            g.lineWidth = 2;
+            g.beginPath();
+            g.arc(pouchX - 4, pouchY + 2, 12, Math.PI * 0.4, Math.PI * 1.6);
+            g.fill();
+            g.stroke();
+        }
+    }
+
+    function drawTrajectoryPreview(g) {
+        const dx = SLING_X - dragPos.x;
+        const dy = SLING_Y - dragPos.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 18) return;
+
+        const power = 0.255;
+        const vx = dx * power;
+        const vy = dy * power;
+        const grav = 1.0 * 0.278; // Ajuste visual da gravidade do Matter.js
+
+        let lastPt = { x: dragPos.x, y: dragPos.y };
+        for (let step = 4; step <= 44; step += 4) {
+            const px = dragPos.x + vx * step;
+            const py = dragPos.y + vy * step + 0.5 * grav * step * step;
+            lastPt = { x: px, y: py };
+
+            if (py > GROUND_Y) break;
+
+            g.fillStyle = 'rgba(255, 255, 255, 0.85)';
+            g.strokeStyle = 'rgba(41, 21, 9, 0.6)';
+            g.lineWidth = 1.5;
+            g.beginPath();
+            g.arc(px, py, 4.2, 0, Math.PI * 2);
+            g.fill();
+            g.stroke();
+        }
+
+        // Mira alvo no final da linha pontilhada
+        g.save();
+        g.translate(lastPt.x, Math.min(lastPt.y, GROUND_Y - 8));
+        g.strokeStyle = '#ef4444';
+        g.lineWidth = 2.5;
+        g.beginPath();
+        g.arc(0, 0, 11, 0, Math.PI * 2);
+        g.moveTo(-15, 0); g.lineTo(15, 0);
+        g.moveTo(0, -15); g.lineTo(0, 15);
+        g.stroke();
+        g.restore();
+    }
+
+    function drawStoneBody(g, body) {
+        const sd = body.stoneData;
+        if (!sd) return;
+        const spr = getStoneSprite(sd.type);
+        g.save();
+        g.translate(body.position.x, body.position.y);
+        g.rotate(body.angle);
+        g.drawImage(spr, -spr.width * 0.5, -spr.height * 0.5);
+        g.restore();
+    }
+
+    function drawBlockBody(g, body) {
+        const ent = body.gameEntity;
+        if (!ent) return;
+        const { w, h, mat, hp, maxHp } = ent;
+
+        g.save();
+        g.translate(body.position.x, body.position.y);
+        g.rotate(body.angle);
+
+        if (mat === 'oil') {
+            // Jarro de óleo explosivo de terracota com pavio aceso
+            const oilGrad = g.createLinearGradient(-w * 0.5, 0, w * 0.5, 0);
+            oilGrad.addColorStop(0, '#991b1b');
+            oilGrad.addColorStop(0.45, '#ef4444');
+            oilGrad.addColorStop(1, '#7f1d1d');
+            g.fillStyle = oilGrad;
+            g.strokeStyle = '#291509';
+            g.lineWidth = 2.4;
+
+            g.beginPath();
+            g.roundRect(-w * 0.46, -h * 0.42, w * 0.92, h * 0.88, 10);
+            g.fill();
+            g.stroke();
+
+            // Gargalo
+            g.fillStyle = '#b91c1c';
+            g.fillRect(-w * 0.24, -h * 0.54, w * 0.48, h * 0.16);
+            g.strokeRect(-w * 0.24, -h * 0.54, w * 0.48, h * 0.16);
+
+            // Símbolo de chama
+            g.fillStyle = '#fde047';
+            g.beginPath();
+            g.arc(0, 2, 6, 0, Math.PI * 2);
+            g.fill();
+
+            // Faísca no pavio
+            const sparkR = 3.5 + Math.sin(globalTime * 18) * 1.5;
+            g.fillStyle = '#fef08a';
+            g.beginPath();
+            g.arc(0, -h * 0.62, sparkR, 0, Math.PI * 2);
+            g.fill();
+        } else {
+            const isStone = mat === 'stone';
+            const grad = g.createLinearGradient(-w * 0.5, -h * 0.5, w * 0.5, h * 0.5);
+            if (isStone) {
+                grad.addColorStop(0, '#cbd5e1');
+                grad.addColorStop(0.5, '#94a3b8');
+                grad.addColorStop(1, '#64748b');
+            } else {
+                grad.addColorStop(0, '#d97706');
+                grad.addColorStop(0.5, '#b45309');
+                grad.addColorStop(1, '#78350f');
+            }
+
+            g.fillStyle = grad;
+            g.strokeStyle = isStone ? '#334155' : '#451a03';
+            g.lineWidth = 2.4;
+            g.beginPath();
+            g.roundRect(-w * 0.5, -h * 0.5, w, h, 4);
+            g.fill();
+            g.stroke();
+
+            // Chanfro iluminado interno
+            g.strokeStyle = 'rgba(255,255,255,0.28)';
+            g.lineWidth = 1.5;
+            g.strokeRect(-w * 0.5 + 3, -h * 0.5 + 3, w - 6, h - 6);
+
+            // Detalhes de veios ou junta de pedra
+            if (!isStone) {
+                g.fillStyle = '#451a03';
+                [[-w * 0.35, -h * 0.35], [w * 0.35, h * 0.35]].forEach(([nx, ny]) => {
+                    if (w > 18 && h > 18) {
+                        g.beginPath();
+                        g.arc(nx, ny, 1.8, 0, Math.PI * 2);
+                        g.fill();
+                    }
+                });
+            }
+
+            // Rachaduras progressivas conforme o dano
+            const hpRatio = hp / maxHp;
+            if (hpRatio < 0.7) {
+                g.strokeStyle = isStone ? '#1e293b' : '#291509';
+                g.lineWidth = 2;
+                g.beginPath();
+                g.moveTo(-w * 0.15, -h * 0.45);
+                g.lineTo(0, -h * 0.1);
+                g.lineTo(-w * 0.2, h * 0.2);
+                if (hpRatio < 0.4) {
+                    g.moveTo(0, -h * 0.1);
+                    g.lineTo(w * 0.28, h * 0.35);
+                }
+                g.stroke();
+            }
+        }
+
+        g.restore();
+    }
+
+    function drawEnemyBody(g, body) {
+        const ent = body.gameEntity;
+        if (!ent) return;
+        const isHurt = ent.hp < ent.maxHp * 0.65;
+        const spr = getEnemySprite(ent.type, isHurt);
+
+        const breath = Math.sin(globalTime * 3.5 + ent.animOffset) * 1.5;
+
+        g.save();
+        g.translate(body.position.x, body.position.y);
+        g.rotate(body.angle);
+        g.scale(1 + breath * 0.01, 1 - breath * 0.012);
+        g.drawImage(spr, -spr.width * 0.5, -spr.height * 0.62);
+
+        // Estrelas giratórias de tontura se estiver ferido
+        if (isHurt) {
+            const r = ent.cfg.radius;
+            for (let s = 0; s < 3; s++) {
+                const ang = globalTime * 4 + (s * Math.PI * 2) / 3;
+                const sx = Math.cos(ang) * (r * 0.65);
+                const sy = -r * 1.18 + Math.sin(ang) * 5;
+                g.fillStyle = '#fde047';
+                g.strokeStyle = '#78350f';
+                g.lineWidth = 1.2;
+                g.beginPath();
+                g.arc(sx, sy, 4, 0, Math.PI * 2);
+                g.fill();
+                g.stroke();
+            }
+        }
+        g.restore();
+
+        // Barra de Vida do Chefe Golias
+        if (ent.cfg.isBoss) {
+            const barW = 110;
+            const barH = 12;
+            const bx = body.position.x - barW * 0.5;
+            const by = body.position.y - ent.cfg.radius * 1.65;
+            const ratio = Math.max(0, ent.hp / ent.maxHp);
+
+            g.fillStyle = 'rgba(15, 23, 42, 0.85)';
+            g.beginPath();
+            g.roundRect(bx - 2, by - 2, barW + 4, barH + 4, 6);
+            g.fill();
+
+            g.fillStyle = ratio > 0.4 ? '#ef4444' : '#f97316';
+            g.beginPath();
+            g.roundRect(bx, by, barW * ratio, barH, 4);
+            g.fill();
+
+            g.font = '900 11px "Nunito", sans-serif';
+            g.fillStyle = '#ffffff';
+            g.textAlign = 'center';
+            g.fillText('GOLIAS', body.position.x, by - 5);
+        }
+    }
+
+    let lastFrameTime = performance.now();
+    function mainLoop(now) {
+        const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+        lastFrameTime = now;
+
+        updateGame(dt);
+        renderGame();
+        requestAnimationFrame(mainLoop);
+    }
+
+    // ------------------------------------------------------------------------
+    // 8. INTERFACE DE MENUS, SELEÇÃO DE FASES E TELA CHEIA MOBILE
+    // ------------------------------------------------------------------------
+    function renderLevelGrid() {
+        const grid = document.getElementById('levelGrid');
+        grid.innerHTML = '';
+
+        LEVELS.forEach((lvl, idx) => {
+            const unlocked = idx + 1 <= progress.unlocked;
+            const stars = progress.stars[idx] || 0;
+
+            const btn = document.createElement('button');
+            btn.className = unlocked
+                ? 'btn-game bg-gradient-to-b from-amber-300 to-amber-500 border-2 border-amber-900 rounded-2xl p-2 flex flex-col items-center justify-center'
+                : 'bg-stone-800/80 border-2 border-stone-600 rounded-2xl p-2 flex flex-col items-center justify-center opacity-55 cursor-not-allowed';
+
+            if (unlocked) {
+                btn.innerHTML = `
+                    <span class="font-cartoon text-lg sm:text-2xl text-amber-950 leading-none">${idx + 1}</span>
+                    <span class="text-[10px] sm:text-xs mt-1 tracking-tighter">
+                        ${[1, 2, 3].map(n => n <= stars ? '⭐' : '☆').join('')}
+                    </span>
+                `;
+                btn.addEventListener('click', () => {
+                    ensureAudio();
+                    loadLevel(idx);
+                });
+            } else {
+                btn.innerHTML = `
+                    <span class="text-base sm:text-xl">🔒</span>
+                    <span class="text-[10px] font-bold text-stone-400 mt-1">Fase ${idx + 1}</span>
+                `;
+            }
+            grid.appendChild(btn);
+        });
+    }
+
+    function openStartScreen() {
+        gameState = 'MENU';
+        setMusicTheme('menu');
+        document.getElementById('hudOverlay').classList.add('hidden');
+        document.getElementById('touchHintBanner').classList.add('hidden');
+        document.getElementById('endModal').classList.add('hidden');
+        renderLevelGrid();
+        document.getElementById('startScreen').classList.remove('hidden');
+    }
+
+    // Botões de Navegação
+    document.getElementById('btnPlayCurrent').addEventListener('click', () => {
+        ensureAudio();
+        const targetIdx = Math.min(progress.unlocked - 1, LEVELS.length - 1);
+        loadLevel(targetIdx);
+    });
+
+    document.getElementById('btnMenu').addEventListener('click', openStartScreen);
+    document.getElementById('btnEndMenu').addEventListener('click', openStartScreen);
+    document.getElementById('btnRestart').addEventListener('click', () => loadLevel(currentLevelIdx));
+    document.getElementById('btnEndRetry').addEventListener('click', () => loadLevel(currentLevelIdx));
+    document.getElementById('btnEndNext').addEventListener('click', () => {
+        if (currentLevelIdx + 1 < LEVELS.length) {
+            loadLevel(currentLevelIdx + 1);
+        } else {
+            openStartScreen();
+        }
+    });
+
+    // Botão de Trilha Sonora (Música de Fundo)
+    document.getElementById('btnMusic').addEventListener('click', () => {
+        musicEnabled = !musicEnabled;
+        ensureAudio();
+        if (musicGainNode && audioCtx) {
+            musicGainNode.gain.setTargetAtTime(musicEnabled ? 0.13 : 0.0001, audioCtx.currentTime, 0.05);
+        }
+        document.getElementById('iconMusicOn').classList.toggle('hidden', !musicEnabled);
+        document.getElementById('iconMusicOff').classList.toggle('hidden', musicEnabled);
+    });
+
+    // Botão de Efeitos Sonoros
+    document.getElementById('btnSound').addEventListener('click', () => {
+        soundEnabled = !soundEnabled;
+        document.getElementById('iconSoundOn').classList.toggle('hidden', !soundEnabled);
+        document.getElementById('iconSoundOff').classList.toggle('hidden', soundEnabled);
+        if (soundEnabled) ensureAudio();
+    });
+
+    // ------------------------------------------------------------------------
+    // CONTROLE DE TELA CHEIA COMPATÍVEL COM PC, ANDROID E IPHONE/SAFARI
+    // ------------------------------------------------------------------------
+    let fsToastTimer = null;
+
+    function showFsToast(msg) {
+        const toast = document.getElementById('fsToast');
+        if (!toast) return;
+        toast.textContent = msg;
+        toast.classList.remove('hidden');
+        clearTimeout(fsToastTimer);
+        fsToastTimer = setTimeout(() => {
+            toast.classList.add('hidden');
+        }, 3600);
+    }
+
+    function isNativeFullscreenActive() {
+        return !!(
+            document.fullscreenElement ||
+            document.webkitFullscreenElement ||
+            document.mozFullScreenElement ||
+            document.msFullscreenElement
+        );
+    }
+
+    function canUseNativeFullscreen() {
+        return !!(
+            document.fullscreenEnabled ||
+            document.webkitFullscreenEnabled ||
+            document.mozFullScreenEnabled ||
+            document.msFullscreenEnabled
+        );
+    }
+
+    function isFullscreenActive() {
+        return isNativeFullscreenActive() || pseudoFullscreen;
+    }
+
+    function updateFullscreenIcons() {
+        const nativeActive = isNativeFullscreenActive();
+        if (nativeActive) {
+            hadNativeFs = true;
+            pseudoFullscreen = true;
+        } else if (hadNativeFs) {
+            // Usuário saiu da tela cheia nativa pelo botão Voltar ou ESC
+            hadNativeFs = false;
+            pseudoFullscreen = false;
+        }
+
+        const active = isFullscreenActive();
+        document.getElementById('iconFsEnter').classList.toggle('hidden', active);
+        document.getElementById('iconFsExit').classList.toggle('hidden', !active);
+        document.getElementById('iconStartFsEnter').classList.toggle('hidden', active);
+        document.getElementById('iconStartFsExit').classList.toggle('hidden', !active);
+        const label = document.getElementById('labelStartFs');
+        if (label) label.textContent = active ? 'Sair da Tela Cheia' : 'Tela Cheia';
+        resizeCanvas();
+        setTimeout(resizeCanvas, 160);
+    }
+
+    function toggleFullscreen(e) {
+        if (e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+        ensureAudio();
+
+        const el = gameWrapper || document.documentElement;
+        const req =
+            el.requestFullscreen ||
+            el.webkitRequestFullscreen ||
+            el.mozRequestFullScreen ||
+            el.msRequestFullscreen;
+
+        if (!isFullscreenActive()) {
+            pseudoFullscreen = true;
+            window.scrollTo(0, 1);
+            updateFullscreenIcons();
+
+            if (req && canUseNativeFullscreen()) {
+                try {
+                    const promise = req.call(el, { navigationUI: 'hide' });
+                    if (promise && typeof promise.then === 'function') {
+                        promise
+                            .then(() => {
+                                if (screen.orientation && screen.orientation.lock) {
+                                    screen.orientation.lock('landscape').catch(() => {});
+                                }
+                                updateFullscreenIcons();
+                            })
+                            .catch(() => {
+                                updateFullscreenIcons();
+                            });
+                    }
+                } catch (err) {}
+            }
+
+            if (isRotatedLandscape) {
+                showFsToast('📱 Modo Tela Cheia Paisagem ativado!');
+            } else if (!canUseNativeFullscreen()) {
+                showFsToast('📱 Tela Cheia ativada! No iPhone, use Compartilhar → "Adicionar à Tela de Início" para ocultar a barra do Safari.');
+            }
+        } else {
+            pseudoFullscreen = false;
+            hadNativeFs = false;
+
+            if (isNativeFullscreenActive()) {
+                const exit =
+                    document.exitFullscreen ||
+                    document.webkitExitFullscreen ||
+                    document.mozCancelFullScreen ||
+                    document.msExitFullscreen;
+                try {
+                    if (screen.orientation && screen.orientation.unlock) {
+                        screen.orientation.unlock();
+                    }
+                    if (exit) {
+                        const promise = exit.call(document);
+                        if (promise && promise.catch) promise.catch(() => {});
+                    }
+                } catch (err) {}
+            }
+            updateFullscreenIcons();
+        }
+    }
+
+    document.getElementById('btnFullscreen').addEventListener('click', toggleFullscreen);
+    document.getElementById('btnStartFullscreen').addEventListener('click', toggleFullscreen);
+    document.addEventListener('fullscreenchange', updateFullscreenIcons);
+    document.addEventListener('webkitfullscreenchange', updateFullscreenIcons);
+    document.addEventListener('mozfullscreenchange', updateFullscreenIcons);
+    document.addEventListener('MSFullscreenChange', updateFullscreenIcons);
+
+    // ------------------------------------------------------------------------
+    // INICIALIZAÇÃO
+    // ------------------------------------------------------------------------
+    window.onload = function () {
+        buildBackdropCache();
+        renderLevelGrid();
+        resizeCanvas();
+        requestAnimationFrame(mainLoop);
+    };
+    </script>
+</body>
+</html>
